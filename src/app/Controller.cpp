@@ -87,6 +87,9 @@ void Controller::start() {
     if (settings_.theme.empty()) {
         return;
     }
+    if (settings_.original.empty()) {
+        captureOriginal(true); // the settings came from another computer
+    }
     checkAutomation(true);
     if (active() == nullptr) {
         say(L"The theme in use is gone. Pick another one.", true);

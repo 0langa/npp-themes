@@ -52,6 +52,17 @@ TEST(a_theme_is_applied_and_remembered) {
     CHECK(again.settings().theme == "dracula");
 }
 
+TEST(settings_from_another_computer_get_a_way_back) {
+    const testing::TemporaryFolder folder;
+    CHECK(writeFile(folder.path() / "settings.json", R"({"theme": "nord"})"));
+    testing::StandIn editor;
+    Controller controller(editor, folder.path(), builtInThemes());
+    controller.start();
+    CHECK(editor.captured == 1);
+    CHECK(editor.lastTheme == "Nord");
+    CHECK(!controller.settings().original.empty());
+}
+
 TEST(the_way_back_restores_the_first_look) {
     Desk desk;
     const auto* toolbar = findNativeOption("toolbar.visible");

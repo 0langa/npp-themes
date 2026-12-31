@@ -124,7 +124,7 @@ void App::prepare() {
         controller_->systemColorsChanged();
         settle();
     };
-    if (controller_->active() == nullptr) {
+    if (controller_->active() == nullptr || controller_->settings().original.empty()) {
         return;
     }
     if (!guard_->begin()) {
