@@ -86,8 +86,9 @@ class NppBackend : public Backend {
     bool complete_{};
     int lineSpacing_{};
     bool adaptOwnLanguages_{};
-    std::string styles_;             // what the style file in use was made from
-    std::wstring stylesToCarryOver_; // the style file in use before the plugin's own
+    std::optional<HostColors> ownColors_; // the last ones the plugin has set
+    std::string styles_;                  // what the style file in use was made from
+    std::wstring stylesToCarryOver_;      // the style file in use before the plugin's own
     std::optional<std::pair<ToolbarIcons, Color>> toolbar_;
     std::map<std::string, int> valuesAtStart_; // of the options that need a restart
     std::optional<std::wstring> dialogFontAtStart_;
