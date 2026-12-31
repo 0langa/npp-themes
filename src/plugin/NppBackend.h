@@ -21,6 +21,14 @@ class NppBackend : public Backend {
     void stop();
     /// Makes sure that Notepad++ lists the plugin's style file. Has to be called while Notepad++ loads its plugins.
     void prepareStyleFile() const;
+    /// While `on`, only the frame of the window is styled, which is quick. For the moment before it appears.
+    void frameOnly(bool on) {
+        frameOnly_ = on;
+    }
+    /// Whether everything about the look is in place.
+    [[nodiscard]] bool complete() const {
+        return complete_;
+    }
     /// Opens the hidden dialogs now, so that the first change does not have to wait for them.
     void warmUp();
     /// A document came to the front or changed its language.
@@ -60,7 +68,7 @@ class NppBackend : public Backend {
     [[nodiscard]] std::filesystem::path styleModel() const;
     [[nodiscard]] std::filesystem::path styleFileNamed(const std::wstring& name) const;
     [[nodiscard]] bool alreadyApplied(const HostColors& colors, const Palette& palette) const;
-    [[nodiscard]] std::string writeStyleFile(const Look& look, bool& changed);
+    [[nodiscard]] std::string writeStyleFile(const Look& look);
     void applyToolbar(ToolbarIcons icons, Color color);
     void spaceLines() const;
     void adaptOwnLanguage(HWND editor) const;
@@ -72,9 +80,11 @@ class NppBackend : public Backend {
 
     Palette palette_{};
     bool active_{};
+    bool frameOnly_{};
+    bool complete_{};
     int lineSpacing_{};
     bool adaptOwnLanguages_{};
-    std::string writtenStyles_;
+    std::string styles_;             // what the style file in use was made from
     std::wstring stylesToCarryOver_; // the style file in use before the plugin's own
     std::optional<std::pair<ToolbarIcons, Color>> toolbar_;
     std::map<std::string, int> valuesAtStart_; // of the options that need a restart

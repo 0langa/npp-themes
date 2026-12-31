@@ -38,6 +38,14 @@ constexpr int ownLanguageStyles = 25; // SCE_USER_STYLE_DEFAULT (0) to SCE_USER_
     return colors;
 }
 
+/// Everything the style file depends on.
+[[nodiscard]] std::string describeStyles(const Look& look) {
+    const auto& text = look.text;
+    return serializeTheme(*look.theme) + text.fontFamily + '|' + std::to_string(text.fontSize) + '|' +
+           std::to_string(static_cast<int>(text.boldKeywords)) + '|' +
+           std::to_string(static_cast<int>(text.italicComments));
+}
+
 [[nodiscard]] std::string writeColors(const HostColors& colors) {
     std::string text;
     for (const Color color : colors) {
@@ -126,7 +134,7 @@ void NppBackend::warmUp() {
 
 // ---- Applying ------------------------------------------------------------------------------------------------------
 
-/// At a normal start, Notepad++ has kept everything and only the window frame is left to do.
+/// At a normal start, Notepad++ has kept everything and only the frame of the window is left to do.
 bool NppBackend::alreadyApplied(const HostColors& colors, const Palette& palette) const {
     const auto editorColor = [this](UINT message) {
         return fromColorRef(static_cast<std::uint32_t>(host_.send(message)));
@@ -140,7 +148,7 @@ bool NppBackend::alreadyApplied(const HostColors& colors, const Palette& palette
     return styleModelDate(readFile(styleFile()).value_or("")) == styleModelDate(readFile(styleModel()).value_or(""));
 }
 
-std::string NppBackend::writeStyleFile(const Look& look, bool& changed) {
+std::string NppBackend::writeStyleFile(const Look& look) {
     const auto model = readFile(styleModel());
     if (!model) {
         return "Notepad++'s stylers.model.xml could not be read.";
@@ -154,17 +162,13 @@ std::string NppBackend::writeStyleFile(const Look& look, bool& changed) {
     request.modelXml = *model;
     request.baseXml = look.baseStyleFile;
     request.previousXml = previous;
-    std::string styles;
     try {
-        styles = buildStyleFile(request);
+        if (!writeFile(styleFile(), buildStyleFile(request))) {
+            return "The style file could not be written to " + toUtf8(styleFile().wstring()) + ".";
+        }
     } catch (const std::exception& error) {
         return error.what();
     }
-    changed = styles != writtenStyles_;
-    if (changed && !writeFile(styleFile(), styles)) {
-        return "The style file could not be written to " + toUtf8(styleFile().wstring()) + ".";
-    }
-    writtenStyles_ = std::move(styles);
     stylesToCarryOver_.clear();
     return {};
 }
@@ -173,30 +177,40 @@ std::string NppBackend::apply(const Look& look) {
     palette_ = *look.palette;
     lineSpacing_ = look.lineSpacing;
     adaptOwnLanguages_ = look.adaptOwnLanguages;
+    active_ = true;
     const HostColors colors = hostColors(palette_);
-    const bool first = !std::exchange(active_, true);
+    const std::string styles = describeStyles(look);
     std::string problem;
 
     // The frame goes first: Notepad++'s own redraw then already finds the new title bar and menus.
     windowStyle_.apply(palette_, look.frame);
-    if (!first || !alreadyApplied(colors, palette_)) {
-        if (host_.colors() != colors || !host_.darkMode()) {
-            if (!dialogs_.setColors(colors)) {
-                problem = "Notepad++ did not take over all window colors.";
-            }
-        }
-        bool changed = false;
-        if (auto failure = writeStyleFile(look, changed); !failure.empty()) {
-            return failure;
-        }
-        if (changed && !dialogs_.selectTheme(styleName)) {
-            problem = "Notepad++ does not list the theme yet. Start it again once.";
-        }
-        applyToolbar(look.toolbarIcons, palette_[Slot::Icons]);
-        windowStyle_.refresh();
-    } else {
+    if (!complete_ && alreadyApplied(colors, palette_)) {
+        complete_ = true;
+        styles_ = styles;
         toolbar_ = {look.toolbarIcons, palette_[Slot::Icons]};
     }
+    if (frameOnly_) {
+        spaceLines();
+        return {};
+    }
+    if (host_.colors() != colors || !host_.darkMode()) {
+        if (!dialogs_.setColors(colors)) {
+            problem = "Notepad++ did not take over all window colors.";
+        }
+    }
+    if (styles != styles_) {
+        if (auto failure = writeStyleFile(look); !failure.empty()) {
+            return failure;
+        }
+        if (dialogs_.selectTheme(styleName)) {
+            styles_ = styles;
+        } else {
+            problem = "Notepad++ does not list the theme yet. Start it again once.";
+        }
+    }
+    applyToolbar(look.toolbarIcons, palette_[Slot::Icons]);
+    windowStyle_.refresh();
+    complete_ = true;
     spaceLines();
     documentChanged();
     return problem;
@@ -377,7 +391,8 @@ std::string NppBackend::restore(const Values& original, bool everything) {
             !host_.darkMode() && !styles.empty() && dialogs_.selectedTheme() != styles) {
             dialogs_.selectTheme(styles);
         }
-        writtenStyles_.clear();
+        styles_.clear();
+        complete_ = false;
     }
     if (everything) {
         Values options;

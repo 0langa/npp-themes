@@ -34,7 +34,9 @@ class App {
 
   private:
     static void CALLBACK onTimer(HWND, UINT, UINT_PTR, DWORD);
+    static LRESULT CALLBACK beforeFirstShow(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
 
+    void prepare();
     void ready();
     void shutdown();
     void addToolbarIcon();

@@ -10,6 +10,7 @@
 #include "host/Host.h"
 #include "host/HostDialogs.h"
 #include "host/IconTint.h"
+#include "host/ListHeaders.h"
 #include "host/MenuPainter.h"
 #include "host/ScrollBars.h"
 #include "host/TitleStrip.h"
@@ -68,6 +69,7 @@ class WindowStyle {
     void drawEditorFrame(HWND editor) const;
     void setControlMode(bool light);
     void giveWay();
+    void adopt(HWND window);
     void setOpacity(int percent) const;
 
     const Host& host_;
@@ -76,6 +78,7 @@ class WindowStyle {
     TitleStrip strip_;
     IconTint icons_;
     ScrollBars scrollBars_;
+    ListHeaders headers_;
     Palette palette_{};
     FrameOptions options_{};
     HINSTANCE module_{};

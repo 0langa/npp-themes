@@ -139,10 +139,14 @@ void WindowStyle::stop() {
         shownHook_ = nullptr;
     }
     menus_.setPalette(nullptr);
+    headers_.setPalette(nullptr);
     ::RemoveWindowSubclass(host_.window(), mainProcedure, mainSubclassId);
-    forEachThreadWindow([](HWND window) {
+    forEachThreadWindow([this](HWND window) {
         ::RemoveWindowSubclass(window, ownerProcedure, ownerSubclassId);
-        forEachChild(window, [](HWND child) { ::RemoveWindowSubclass(child, ownerProcedure, ownerSubclassId); });
+        forEachChild(window, [this](HWND child) {
+            ::RemoveWindowSubclass(child, ownerProcedure, ownerSubclassId);
+            headers_.consider(child);
+        });
     });
     active_ = false;
     running = nullptr;
@@ -172,6 +176,11 @@ void WindowStyle::apply(const Palette& palette, const FrameOptions& options) {
         strip_.detach();
     }
     setOpacity(options.opacity);
+    headers_.setPalette(&palette_);
+    forEachThreadWindow([this](HWND window) {
+        adopt(window);
+        forEachChild(window, [this](HWND child) { adopt(child); });
+    });
     styleEditors(true);
     if (options.scrollBars) {
         scrollBars_.start(module_, palette_, options.scrollMarks);
@@ -196,6 +205,9 @@ void WindowStyle::giveWay() {
     setControlMode(false);
     scrollBars_.stop();
     styleEditors(false);
+    headers_.setPalette(nullptr);
+    forEachThreadWindow(
+        [this](HWND window) { forEachChild(window, [this](HWND child) { headers_.consider(child); }); });
     setOpacity(100);
     active_ = false;
     forEachThreadWindow([this](HWND window) {
@@ -391,6 +403,18 @@ void CALLBACK WindowStyle::windowShown(HWINEVENTHOOK, DWORD, HWND window, LONG o
     }
 }
 
+/// Looks after parts of a window that are drawn or asked for later.
+void WindowStyle::adopt(HWND window) {
+    if (isOwnWindow(window)) {
+        return;
+    }
+    // Dialogs and panels have context menus of their own.
+    if (window != host_.window() && isClass(window, L"#32770")) {
+        ::SetWindowSubclass(window, ownerProcedure, ownerSubclassId, reinterpret_cast<DWORD_PTR>(this));
+    }
+    headers_.consider(window);
+}
+
 void WindowStyle::onWindowShown(HWND window) {
     if (!active_ || isOwnWindow(window)) {
         return;
@@ -403,10 +427,8 @@ void WindowStyle::onWindowShown(HWND window) {
     if ((::GetWindowLongPtrW(window, GWL_STYLE) & WS_CHILD) == 0) {
         styleWindow(window);
     }
-    // Dialogs and panels have context menus of their own.
-    if (window != host_.window() && isClass(window, L"#32770")) {
-        ::SetWindowSubclass(window, ownerProcedure, ownerSubclassId, reinterpret_cast<DWORD_PTR>(this));
-    }
+    adopt(window);
+    forEachChild(window, [this](HWND child) { headers_.consider(child); });
     if (controlModeUsed_) {
         styleControls(window);
         forEachChild(window, [this](HWND child) { styleControls(child); });

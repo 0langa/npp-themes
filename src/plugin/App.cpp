@@ -3,6 +3,8 @@
 #include <array>
 #include <chrono>
 
+#include <commctrl.h>
+
 #include "core/BuiltInThemes.h"
 #include "plugin/resource.h"
 
@@ -59,6 +61,17 @@ void App::attach(const NppData& data) {
     setCommand(mergeCommand, L"Merge the title bar with the menu", [] { app().toggleMergedTitleBar(); });
     setCommand(originalCommand, L"Back to Notepad++\u2019s own colors", [] { app().useOriginal(); });
     backend_.prepareStyleFile();
+    ::SetWindowSubclass(host_.window(), beforeFirstShow, 1, 0);
+}
+
+/// Notepad++ tells its plugins that it is ready when its window is already on the screen. Styling it then would show
+/// two different windows in a row.
+LRESULT CALLBACK App::beforeFirstShow(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR) {
+    if (message == WM_SHOWWINDOW && wParam != FALSE) {
+        ::RemoveWindowSubclass(window, beforeFirstShow, id);
+        app().prepare();
+    }
+    return ::DefSubclassProc(window, message, wParam, lParam);
 }
 
 void App::onNotification(const SCNotification& notification) {
@@ -97,7 +110,10 @@ void App::onNotification(const SCNotification& notification) {
     }
 }
 
-void App::ready() {
+void App::prepare() {
+    if (controller_) {
+        return;
+    }
     const auto folder = host_.pluginSettingsFolder();
     controller_ = std::make_unique<Controller>(backend_, folder, builtInThemes());
     guard_ = std::make_unique<StartGuard>(folder / L"starting");
@@ -106,18 +122,33 @@ void App::ready() {
         controller_->systemColorsChanged();
         settle();
     };
-    const bool active = controller_->active() != nullptr;
-    if (active && !guard_->begin()) {
+    if (controller_->active() == nullptr) {
+        return;
+    }
+    if (!guard_->begin()) {
         controller_->change([](Settings& settings) {
             settings.frame = {};
             settings.frame.titleBar = FrameOptions::TitleBar::Windows;
             settings.frame.menus = false;
             settings.frame.scrollBars = false;
         });
-        controller_->say(L"Notepad++ ended unexpectedly twice. The own title bar and menus are off, just in case.",
-                         true);
+        controller_->say(
+            L"Notepad++ ended unexpectedly twice. The own title bar, menus and scroll bars are off, just in "
+            L"case.",
+            true);
     }
+    backend_.frameOnly(true);
     controller_->start();
+    backend_.frameOnly(false);
+}
+
+void App::ready() {
+    ::RemoveWindowSubclass(host_.window(), beforeFirstShow, 1);
+    prepare(); // unless it has happened already
+    if (!backend_.complete()) {
+        controller_->start();
+    }
+    backend_.documentChanged();
     startedAt_ = secondsNow();
     timer_ = ::SetTimer(nullptr, 0, timerInterval, onTimer);
     updateMenu();

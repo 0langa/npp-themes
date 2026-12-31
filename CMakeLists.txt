@@ -84,6 +84,7 @@ add_library(NppThemesHost STATIC
     src/host/Host.cpp
     src/host/HostDialogs.cpp
     src/host/IconTint.cpp
+    src/host/ListHeaders.cpp
     src/host/MenuPainter.cpp
     src/host/NativeOptions.cpp
     src/host/ScrollBars.cpp
