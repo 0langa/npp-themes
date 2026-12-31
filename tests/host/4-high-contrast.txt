@@ -15,9 +15,9 @@ state
 contrast on
 wait 2500
 state
-picture main 14-high-contrast.png
+picture main 17-high-contrast.png
 contrast off
 wait 2500
 state
-picture main 15-normal-contrast.png
+picture main 18-normal-contrast.png
 exit

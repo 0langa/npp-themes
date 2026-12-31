@@ -8,9 +8,15 @@ In dark mode, Notepad++ draws its window with twelve colors that the user can cu
 
 The controls are found by number. Notepad++'s translation files use the same numbers, so they cannot change without breaking every translation. They were the same in all 13 versions compared, from 8.5.8 to 8.9.9.1. Every access checks that the control exists and is of the right kind. An option that is missing in a version does not show up in the theme window.
 
-Style files work the same way: the plugin writes `themes\NppThemes.xml` and selects it in the hidden Style Configurator.
+Style files work the same way: the plugin writes `themes\NppThemes.xml` and selects it in the hidden Style Configurator. It never writes to the user's `stylers.xml`.
 
 Light themes use the same twelve colors, so dark mode stays on for them as well. `WindowStyle` then switches buttons, check boxes and scroll bars back to their light kind, and `IconTint` turns the light lines of the dark-mode icons dark.
+
+## Notepad++'s own look
+
+Before the first change, the plugin notes down what is chosen in Notepad++, for light and dark mode, and *Undo all* sets it again. The own look is something else: the choices of a fresh installation. `NativeOption` has them as a table, and `tools/host-test.ps1` compares the result with an untouched Notepad++, on CI in several versions.
+
+If the user has changed `stylers.xml`, it no longer has the styles of a fresh installation. Then the plugin selects a second style file, which it makes from `stylers.model.xml`.
 
 ## What Windows would draw
 

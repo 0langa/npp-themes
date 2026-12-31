@@ -28,7 +28,7 @@ class App {
     void previousTheme();
     void switchBrightness();
     void toggleMergedTitleBar();
-    void useOriginal();
+    void useFreshLook();
 
     [[nodiscard]] FuncItem* commands(int* count);
 

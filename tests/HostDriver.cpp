@@ -6,7 +6,7 @@
 //   run <text>                       chooses the command of NppThemes whose name contains the text
 //   command <id>                     chooses a command of Notepad++
 //   open <file>                      opens a file
-//   editor <message> <number> <number>   sends a message to the text area in use
+//   editor <message> <number> <number>   sends a message to the text area in use and writes the answer to the log
 //   insert <text>                    writes at the caret
 //   keymenu <letter>                 opens a menu as Alt and the letter do
 //   endmenu                          closes it
@@ -20,6 +20,7 @@
 //   screen <main|menu|themes|dialog> <file>    copies what is on the screen
 //   menubar                          writes the names in the menu bar to the log
 //   state                            writes colors, modes and window measures to the log
+//   look                             writes what is chosen in the dialogs of Notepad++ to the log
 //   strip                            writes what a screen reader finds in the merged title bar to the log, going to
 //                                    each entry on the way
 //   striprun <name>                  presses one of these
@@ -56,6 +57,7 @@
 #include "PluginInterface.h"
 #include "Png.h"
 #include "Scintilla.h"
+#include "core/Controls.h"
 #include "core/Files.h"
 #include "host/Host.h"
 #include "host/HostDialogs.h"
@@ -119,8 +121,8 @@ void takePicture(HWND window, const std::filesystem::path& file, bool fromScreen
     if (fromScreen) {
         ::BitBlt(target, 0, 0, buffer.width(), buffer.height(), screen, area.left, area.top, SRCCOPY | CAPTUREBLT);
     } else {
-        constexpr UINT fullContent = 2; // PW_RENDERFULLCONTENT
-        ::PrintWindow(window, target, fullContent);
+        constexpr UINT fullContent = 2; // PW_RENDERFULLCONTENT, which leaves menus black
+        ::PrintWindow(window, target, window == findWindow(L"#32768") ? 0 : fullContent);
     }
     ::GdiFlush();
     ::ReleaseDC(nullptr, screen);
@@ -259,15 +261,16 @@ void pressWidget(HWND window, std::wstring name) {
     std::string problem = "could not press " + toUtf8(name);
     if (SUCCEEDED(::CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
         {
-            ComPtr<IUIAutomation> automation;
+            ComPtr<IUIAutomation2> automation;
             ComPtr<IUIAutomationElement> root;
-            ComPtr<IUIAutomationElement> widget;
             ComPtr<IUIAutomationCondition> condition;
             VARIANT wanted{};
             wanted.vt = VT_BSTR;
             wanted.bstrVal = ::SysAllocString(name.c_str());
-            if (SUCCEEDED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+            // On a desktop that nobody sees, Windows would wait two seconds for the window to get the focus.
+            if (SUCCEEDED(::CoCreateInstance(CLSID_CUIAutomation8, nullptr, CLSCTX_INPROC_SERVER,
                                              IID_PPV_ARGS(&automation))) &&
+                SUCCEEDED(automation->put_AutoSetFocus(FALSE)) &&
                 SUCCEEDED(automation->ElementFromHandle(window, &root)) &&
                 SUCCEEDED(automation->CreatePropertyCondition(UIA_NamePropertyId, wanted, &condition))) {
                 ComPtr<IUIAutomationElementArray> found;
@@ -449,6 +452,35 @@ void tryOptions() {
          " failed=" + std::to_string(failed));
 }
 
+/// Everything there that the plugin can change, for the mode in use.
+void writeLook() {
+    HostDialogs dialogs(host);
+    NativeOptions options(dialogs);
+    std::string line = "look mode=" + std::string(host.darkMode() ? "dark" : "light");
+    const auto add = [&line](std::string_view name, const std::string& value) {
+        line += "|" + std::string(name) + "=" + value;
+    };
+    add("styles", toUtf8(dialogs.selectedTheme().value_or(L"?")));
+    add("dialogFont", toUtf8(dialogs.comboText(controls::dialogFontName).value_or(L"?")));
+    std::string chosen;
+    for (const auto& [first, last] : {std::pair{controls::darkModeOff, controls::darkModeFollowWindows},
+                                      std::pair{controls::darkModeFirstTone, controls::darkModeCustom},
+                                      std::pair{controls::toolbarColorDefault, controls::toolbarColorCustom},
+                                      std::pair{controls::toolbarColorWhole, controls::toolbarColorWhole}}) {
+        for (int control = std::min(first, last); control <= std::max(first, last); ++control) {
+            chosen += dialogs.checked(control).value_or(false) ? " " + std::to_string(control) : "";
+        }
+    }
+    add("chosen", chosen);
+    if (const auto color = dialogs.toolbarColor()) {
+        add("toolbarColor", toHex(*color));
+    }
+    for (const auto& [id, value] : options.snapshot()) {
+        add(id, value);
+    }
+    note(line);
+}
+
 void step(const std::string& line) {
     std::istringstream words(line);
     std::string action;
@@ -490,7 +522,9 @@ void step(const std::string& line) {
         long long first = 0;
         long long second = 0;
         words >> message >> first >> second;
-        ::SendMessageW(host.currentEditor(), message, static_cast<WPARAM>(first), static_cast<LPARAM>(second));
+        const auto answer =
+            ::SendMessageW(host.currentEditor(), message, static_cast<WPARAM>(first), static_cast<LPARAM>(second));
+        note(line + " -> " + std::to_string(answer));
     } else if (action == "insert") {
         const auto text = rest();
         ::SendMessageW(host.currentEditor(), SCI_REPLACESEL, 0, reinterpret_cast<LPARAM>(text.c_str()));
@@ -568,6 +602,8 @@ void step(const std::string& line) {
         ::PostMessageW(findWindow(what == "themes" ? L"NppThemesWindow" : L"#32770"), WM_CLOSE, 0, 0);
     } else if (action == "state") {
         writeState();
+    } else if (action == "look") {
+        writeLook();
     } else if (action == "type") {
         // One key for each step, so that the loop can handle it before the next one.
         const auto text = line.substr(std::min<std::size_t>(line.size(), 5)); // with its spaces

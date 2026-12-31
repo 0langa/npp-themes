@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 #include "core/Controls.h"
 
@@ -64,7 +65,20 @@ constexpr NativeOption table[] = {
      L""},
 
     {"toolbar.visible", Group::Toolbar, Kind::Toggle, controls::hideToolbar, L"Toolbar", L"", true},
-    {"toolbar.icons", Group::Toolbar, Kind::Choice, controls::toolbarSmall, L"Icons", L"", false, toolbarSets},
+    {"toolbar.icons",
+     Group::Toolbar,
+     Kind::Choice,
+     controls::toolbarSmall,
+     L"Icons",
+     L"",
+     false,
+     toolbarSets,
+     0,
+     0,
+     1,
+     {},
+     false,
+     true},
 
     {"tabs.visible", Group::Tabs, Kind::Toggle, controls::hideTabs, L"Tab bar", L"", true},
     {"tabs.vertical", Group::Tabs, Kind::Toggle, controls::tabsVertical, L"Tabs on the left side", L""},
@@ -73,7 +87,20 @@ constexpr NativeOption table[] = {
     {"tabs.compact", Group::Tabs, Kind::Toggle, controls::tabsReduce, L"Small tabs", L""},
     {"tabs.colorBar", Group::Tabs, Kind::Toggle, controls::tabsColorBar, L"Accent line on the active tab", L""},
     {"tabs.inactive", Group::Tabs, Kind::Toggle, controls::tabsColorInactive, L"Darker inactive tabs", L""},
-    {"tabs.alternateIcons", Group::Tabs, Kind::Toggle, controls::tabsAlternateIcons, L"Alternative file icons", L""},
+    {"tabs.alternateIcons",
+     Group::Tabs,
+     Kind::Toggle,
+     controls::tabsAlternateIcons,
+     L"Alternative file icons",
+     L"",
+     false,
+     {},
+     0,
+     0,
+     1,
+     {},
+     false,
+     true},
     {"tabs.labelLength", Group::Tabs, Kind::Text, controls::tabsLabelLength, L"Longest tab name",
      L"Number of letters, 0 for no limit"},
 
@@ -238,6 +265,17 @@ constexpr NativeOption table[] = {
      {},
      true},
 
+    // What Notepad++ calls "Global override". The plugin's themes have plain text for it.
+    {"overrides.text", Group::Overrides, Kind::Toggle, controls::overrideText, L"No syntax colors",
+     L"All code in the color of plain text"},
+    {"overrides.background", Group::Overrides, Kind::Toggle, controls::overrideBackground, L"No colored backgrounds",
+     L""},
+    {"overrides.bold", Group::Overrides, Kind::Toggle, controls::overrideBold, L"No bold text", L""},
+    {"overrides.italic", Group::Overrides, Kind::Toggle, controls::overrideItalic, L"No italic text", L""},
+    {"overrides.underline", Group::Overrides, Kind::Toggle, controls::overrideUnderline, L"No underlined text", L""},
+    {"overrides.font", Group::Overrides, Kind::Toggle, controls::overrideFont, L"Only one font", L""},
+    {"overrides.fontSize", Group::Overrides, Kind::Toggle, controls::overrideFontSize, L"Only one font size", L""},
+
     {"dialogs.fontSize",
      Group::Dialogs,
      Kind::List,
@@ -270,6 +308,42 @@ constexpr NativeOption table[] = {
      L"Preview while pointing at the document map", L""},
 };
 
+/// What is not 0 in a freshly installed Notepad++. Light mode starts with other toolbar icons than dark mode.
+constexpr std::pair<std::string_view, std::string_view> freshValues[] = {
+    {"option.window.menuBar", "1"},
+    {"option.window.menuShortcuts", "1"},
+    {"option.window.statusBar", "1"},
+    {"option.toolbar.visible", "1"},
+    {"light.option.toolbar.icons", "4"},
+    {"option.tabs.visible", "1"},
+    {"option.tabs.compact", "1"},
+    {"option.tabs.colorBar", "1"},
+    {"option.tabs.inactive", "1"},
+    {"option.tabs.closeButton", "1"},
+    {"option.tabs.pinButton", "1"},
+    {"option.tabs.locked", "1"},
+    {"option.caret.shape", "1"},
+    {"option.caret.blinkRate", "600"},
+    {"option.currentLine.look", "1"},
+    {"option.currentLine.frameWidth", "1"},
+    {"option.margins.lineNumbers", "1"},
+    {"option.margins.fold", "3"},
+    {"option.margins.bookmarks", "1"},
+    {"option.margins.history", "1"},
+    {"option.margins.border", "2"},
+    {"option.margins.edge", "1"},
+    {"option.margins.distractionFree", "4"},
+    {"option.marks.word", "1"},
+    {"option.marks.tags", "1"},
+    {"option.marks.tagAttributes", "1"},
+    {"option.marks.edgeColumns", ""},
+    {"option.text.wrap", "1"},
+    {"option.text.scrollBeyondEnd", "1"},
+    {"option.text.rendering", "1"},
+};
+
+constexpr std::string_view dialogFont = "dialogFont";
+
 } // namespace
 
 std::span<const NativeOption> nativeOptions() {
@@ -280,6 +354,31 @@ const NativeOption* findNativeOption(std::string_view id) {
     const auto found =
         std::find_if(std::begin(table), std::end(table), [id](const auto& entry) { return entry.id == id; });
     return found == std::end(table) ? nullptr : found;
+}
+
+std::string capturedName(const NativeOption& option, bool dark) {
+    return std::string(!option.perMode ? "" : dark ? "dark." : "light.") + "option." + std::string(option.id);
+}
+
+bool namesOption(std::string_view capturedName) {
+    return capturedName == dialogFont || capturedName.starts_with("option.") ||
+           capturedName.starts_with("light.option.") || capturedName.starts_with("dark.option.");
+}
+
+const std::map<std::string, std::string>& freshOptions() {
+    static const auto options = [] {
+        std::map<std::string, std::string> all{{std::string(dialogFont), "MS Shell Dlg"}};
+        for (const auto& option : table) {
+            for (const bool dark : {false, true}) {
+                all[capturedName(option, dark)] = "0";
+            }
+        }
+        for (const auto& [name, value] : freshValues) {
+            all.at(std::string(name)) = value;
+        }
+        return all;
+    }();
+    return options;
 }
 
 } // namespace nppthemes

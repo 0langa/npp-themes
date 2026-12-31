@@ -22,7 +22,7 @@ The buttons at the top work with the theme in use:
 | `.xml` | A Notepad++ theme. It keeps its own colors for every language. |
 | `.json` | A theme exported by this plugin. |
 
-*Notepad++'s own look* brings back the colors from before.
+*Notepad++'s own look*, the first card, makes Notepad++ look as freshly installed: colors, toolbar, tabs, margins and all other options of this window. The layout you had comes back with the next theme. How to return to the way it was before the plugin is under [Going back](#going-back).
 
 ## Colors
 
@@ -39,6 +39,8 @@ Change any color, and the plugin makes your own copy of the theme. The original 
 ## Text area
 
 Font, size, line spacing, bold keywords and italic comments apply to every theme. *As set in Notepad++* leaves the choice to the Style Configurator.
+
+*Less formatting* takes something away from every theme: bold, italic or underlined text, colored backgrounds, or the colors of the code altogether.
 
 User-defined languages come with fixed colors that rarely suit a theme. *Fit the colors of your own languages* puts them on the theme's background and makes them readable. The language itself is not changed.
 
@@ -64,9 +66,10 @@ The plugin sets none, so that it never collides with yours. Give its commands ke
 
 ## Going back
 
-*Backup and about* has two buttons for this:
+*Backup and about* has three buttons for this. Your themes and settings stay with each of them.
 
-- **Bring back** returns to Notepad++'s own colors. Your themes and settings stay.
+- **Use it** switches to Notepad++'s own look, as freshly installed. It does the same as the first card under *Themes*.
+- **Bring back** returns to the colors you had before the plugin. Toolbar, tabs and margins stay as they are.
 - **Undo all** also resets toolbar, tabs, margins and everything else to how it was before the plugin changed it for the first time. Do this before you remove the plugin.
 
 If Notepad++ should end unexpectedly right after two starts in a row, the plugin turns off its own title bar, menus and scroll bars by itself and tells you.
@@ -78,8 +81,9 @@ If Notepad++ should end unexpectedly right after two starts in a row, the plugin
 | Settings | `NppThemes\settings.json` in the folder for plugin settings |
 | Your themes | `NppThemes\themes` beside it |
 | The style file Notepad++ uses | `themes\NppThemes.xml` in Notepad++'s settings folder |
+| Notepad++'s own styles, for its own look if you have changed yours | `themes\Default (as installed).xml` beside it |
 
-*Open the folder* on the page *Backup and about* takes you to the first two.
+Your own styles in `stylers.xml` stay as they are. *Open the folder* on the page *Backup and about* takes you to the first two.
 
 To take everything to another computer, use *Save…* on the same page. It puts all settings, your own themes and your layouts into one file. *Load…* reads it there. Themes and layouts that are already on that computer stay, the other settings are replaced.
 

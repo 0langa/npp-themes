@@ -115,5 +115,16 @@ inline constexpr int peekOnMap = 6346;
 // Style Configurator
 inline constexpr int themeList = 2307;
 inline constexpr int saveStyles = 2301;
+inline constexpr int overrideText = 2226;
+inline constexpr int overrideBackground = 2227;
+inline constexpr int overrideFont = 2228;
+inline constexpr int overrideFontSize = 2229;
+inline constexpr int overrideBold = 2230;
+inline constexpr int overrideItalic = 2231;
+inline constexpr int overrideUnderline = 2232;
+
+[[nodiscard]] constexpr bool inStyleConfigurator(int control) {
+    return control >= 2200 && control < 2400;
+}
 
 } // namespace nppthemes::controls

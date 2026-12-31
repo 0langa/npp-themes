@@ -2,5 +2,6 @@
 place 40 40 1300 820
 wait 800
 state
-picture main 13-undone.png
+look
+picture main 15-undone.png
 exit

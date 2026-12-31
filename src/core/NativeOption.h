@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace nppthemes {
@@ -25,6 +27,7 @@ struct NativeOption {
         Margins,
         Marks,
         Text,
+        Overrides,
         Dialogs,
     };
     struct Choice {
@@ -46,9 +49,19 @@ struct NativeOption {
     int step{1};
     std::wstring_view unit{};
     bool needsRestart{};
+    /// Notepad++ keeps one value for light and one for dark mode.
+    bool perMode{};
 };
 
 [[nodiscard]] std::span<const NativeOption> nativeOptions();
 [[nodiscard]] const NativeOption* findNativeOption(std::string_view id);
+
+/// The name of an option in a captured look: "option.tabs.compact", or "dark.option.toolbar.icons" if there is a value
+/// for each mode.
+[[nodiscard]] std::string capturedName(const NativeOption& option, bool dark);
+/// Whether a name in a captured look stands for an option. The others belong to the colors.
+[[nodiscard]] bool namesOption(std::string_view capturedName);
+/// All options of a freshly installed Notepad++, by their names in a captured look.
+[[nodiscard]] const std::map<std::string, std::string>& freshOptions();
 
 } // namespace nppthemes

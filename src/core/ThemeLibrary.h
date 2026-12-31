@@ -16,8 +16,10 @@ class ThemeLibrary {
     /// `folder` is where the user's own themes are kept.
     ThemeLibrary(std::span<const std::string_view> builtIn, std::filesystem::path folder);
 
-    /// Adds the style files of these folders. Later folders win over earlier ones, as in Notepad++.
-    void addNotepadThemes(const std::vector<std::filesystem::path>& folders, std::string_view ownFile);
+    /// Adds the style files of these folders, except the plugin's own. Later folders win over earlier ones, as in
+    /// Notepad++.
+    void addNotepadThemes(const std::vector<std::filesystem::path>& folders,
+                          std::span<const std::string_view> ownFiles);
 
     [[nodiscard]] const std::vector<Theme>& themes() const {
         return themes_;

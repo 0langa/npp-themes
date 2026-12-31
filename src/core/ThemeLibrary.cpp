@@ -65,12 +65,13 @@ ThemeLibrary::ThemeLibrary(std::span<const std::string_view> builtIn, std::files
     sort();
 }
 
-void ThemeLibrary::addNotepadThemes(const std::vector<std::filesystem::path>& folders, std::string_view ownFile) {
+void ThemeLibrary::addNotepadThemes(const std::vector<std::filesystem::path>& folders,
+                                    std::span<const std::string_view> ownFiles) {
     std::erase_if(themes_, [](const Theme& theme) { return theme.origin == Theme::Origin::NotepadPlusPlus; });
     for (const auto& folder : folders) {
         for (const auto& file : filesIn(folder, L".xml")) {
             const std::string name = toUtf8(file.stem().wstring());
-            if (name == ownFile) {
+            if (std::find(ownFiles.begin(), ownFiles.end(), name) != ownFiles.end()) {
                 continue;
             }
             try {

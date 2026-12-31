@@ -2,6 +2,7 @@
 place 40 40 1300 820
 wait 1000
 state
+look
 picture main 01-original.png
 # Typing in the theme window must not reach Notepad++'s shortcuts.
 click Search everything
@@ -47,7 +48,8 @@ strip
 wait 500
 keymenu e
 wait 700
-screen menu 06-menu.png
+picture menu 06-menu.png
+screen menu 06-menu-on-screen.png
 endmenu
 wait 300
 press Themes

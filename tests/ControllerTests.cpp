@@ -79,6 +79,98 @@ TEST(the_way_back_restores_the_first_look) {
     CHECK(desk.controller.settings().original.empty());
 }
 
+TEST(the_own_look_is_that_of_a_fresh_installation) {
+    Desk desk;
+    auto& editor = desk.editor;
+    editor.setStyles("mine", "mine too");
+    editor.setOption(*findNativeOption("toolbar.icons"), 2);
+    editor.dark = true;
+    editor.font = L"Arial";
+    editor.setOption(*findNativeOption("toolbar.icons"), 3);
+    const auto before = editor.everything();
+
+    desk.controller.use("nord");
+    desk.settle();
+    desk.controller.setOption(*findNativeOption("margins.lineNumbers"), 0);
+    desk.controller.setDialogFont(L"Verdana");
+    const auto layout = editor.captureOptions();
+    desk.controller.useFreshLook();
+    CHECK(editor.everything() == testing::StandIn::freshLook());
+    CHECK(desk.controller.active() == nullptr && desk.controller.freshLookInUse());
+    CHECK(desk.controller.takeMessage()->text.find(L"next theme") != std::wstring::npos);
+    const int applied = editor.applied;
+    desk.settle();
+    CHECK(editor.applied == applied);
+
+    // It survives a restart, and another click on the card changes nothing.
+    desk.controller.useFreshLook();
+    desk.controller.flush();
+    Controller again(editor, desk.folder.path(), builtInThemes());
+    again.start();
+    CHECK(again.freshLookInUse() && editor.everything() == testing::StandIn::freshLook());
+
+    // The next theme has the same layout as the last one.
+    again.use("dracula");
+    CHECK(!again.freshLookInUse());
+    CHECK(editor.captureOptions() == layout);
+    const Backend::Values stillAside{{"light.option.toolbar.icons", "2"}}; // until light mode is in use again
+    CHECK(again.settings().setAside == stillAside);
+
+    // From here, too, everything can be undone.
+    again.useFreshLook();
+    again.useOriginal(true);
+    CHECK(editor.everything() == before);
+    CHECK(!again.freshLookInUse() && !again.colorsReplaced() && again.settings().setAside.empty());
+}
+
+TEST(the_own_look_works_without_a_theme) {
+    Desk desk;
+    desk.editor.setStyles("mine", "mine too");
+    desk.editor.setOption(*findNativeOption("tabs.compact"), 0);
+    const auto before = desk.editor.everything();
+    desk.controller.useFreshLook();
+    CHECK(desk.editor.everything() == testing::StandIn::freshLook());
+    desk.controller.useOriginal(false); // the user's colors, and with them the options that the card has replaced
+    CHECK(desk.editor.everything() == before);
+    CHECK(desk.controller.settings().setAside.empty() && !desk.controller.settings().original.empty());
+}
+
+TEST(what_is_chosen_in_the_own_look_stays) {
+    const auto* compact = findNativeOption("tabs.compact");
+    const auto* fold = findNativeOption("margins.fold");
+    const auto* statusBar = findNativeOption("window.statusBar");
+    const auto* icons = findNativeOption("toolbar.icons");
+    Desk desk;
+    desk.controller.use("nord");
+    for (const auto* option : {compact, fold, statusBar}) {
+        desk.controller.setOption(*option, 0);
+    }
+    desk.controller.setOption(*icons, 2);
+    desk.controller.useFreshLook();
+    desk.controller.setOption(*compact, 1); // here, even though it is this already
+    desk.editor.setOption(*fold, 4);        // in Notepad++
+    desk.controller.use("nord");
+    CHECK(desk.editor.option(*compact) == 1);
+    CHECK(desk.editor.option(*fold) == 4);
+    CHECK(desk.editor.option(*statusBar) == 0);
+    CHECK(desk.editor.option(*icons) == 2);
+
+    // A layout replaces what was set aside, and so do settings from a file.
+    desk.controller.useFreshLook();
+    desk.controller.useLayout(Controller::layoutPresets()[0]);
+    desk.controller.use("nord");
+    CHECK(desk.editor.option(*statusBar) == 1);
+    CHECK(desk.editor.option(*icons) == 2);
+    desk.controller.setOption(*icons, 3);
+    const auto file = desk.folder.path() / "moved.json";
+    CHECK(desk.controller.exportSettings(file));
+    desk.controller.setOption(*icons, 1);
+    desk.controller.useFreshLook();
+    desk.controller.importFile(file);
+    CHECK(desk.controller.settings().theme == "nord" && desk.editor.dark);
+    CHECK(desk.editor.option(*icons) == 3); // in dark mode, where the theme needs it
+}
+
 TEST(colors_chosen_in_the_editor_win) {
     Desk desk;
     desk.controller.use("nord");

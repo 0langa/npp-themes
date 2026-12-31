@@ -17,8 +17,7 @@ namespace nppthemes {
 namespace {
 
 constexpr std::size_t undoLimit = 100;
-constexpr std::string_view optionPrefix = "option.";
-constexpr std::string_view ownStyleFile = "NppThemes";
+constexpr std::array<std::string_view, 2> ownStyleFiles{"NppThemes", "Default (as installed)"};
 
 [[nodiscard]] Settings loadSettings(const std::filesystem::path& file) {
     const auto text = readFile(file);
@@ -71,6 +70,11 @@ Controller::Controller(Backend& backend, std::filesystem::path folder, std::span
 
 const Theme* Controller::active() const {
     return settings_.theme.empty() ? nullptr : library_.find(settings_.theme);
+}
+
+bool Controller::freshLookInUse() const {
+    // Dark mode is a choice the user has made in Notepad++ since then.
+    return settings_.freshLook && settings_.theme.empty() && !backend_.editorIsDark();
 }
 
 Theme Controller::withAccent(Theme theme) const {
@@ -142,14 +146,21 @@ void Controller::flush() {
             say(L"The theme could not be saved.", true);
         }
     }
-    if (std::exchange(settingsPending_, false) &&
-        !writeFile(folder_ / L"settings.json", serializeSettings(settings_))) {
-        say(L"The settings could not be saved.", true);
+    if (settingsPending_) {
+        writeSettings();
+        if (std::exchange(settingsPending_, false)) {
+            say(L"The settings could not be saved.", true);
+        }
     }
 }
 
 void Controller::saveSettings() {
     settingsPending_ = true;
+}
+
+/// Saves at once. Without knowing how Notepad++ looked before a change, a crash could make the way back impossible.
+void Controller::writeSettings() {
+    settingsPending_ = !writeFile(folder_ / L"settings.json", serializeSettings(settings_));
 }
 
 void Controller::applyNow() {
@@ -176,20 +187,23 @@ void Controller::applyNow() {
     applyDuration_ = secondsNow() - started;
 }
 
-/// Remembers how Notepad++ looks, before the first change.
+/// Remembers how Notepad++ looks, before the plugin changes it.
 void Controller::captureOriginal(bool colors) {
-    if (std::none_of(settings_.original.begin(), settings_.original.end(),
-                     [](const auto& entry) { return entry.first.starts_with(optionPrefix); })) {
-        settings_.original.merge(backend_.captureOptions());
-    }
+    auto original = settings_.original;
+    original.merge(backend_.captureOptions()); // what is known already is older
     if (colors) {
-        // These may have changed since the plugin was last in use.
-        for (auto& [key, value] : backend_.captureColors()) {
-            settings_.original[key] = value;
+        for (auto& [name, value] : backend_.captureColors(settings_.freshLook)) {
+            if (namesOption(name)) {
+                original.try_emplace(name, value);
+            } else {
+                original[name] = value; // may have changed since the plugin was last in use
+            }
         }
     }
-    // Written at once: without it, a crash could make the way back impossible.
-    settingsPending_ = !writeFile(folder_ / L"settings.json", serializeSettings(settings_));
+    if (original != settings_.original) {
+        settings_.original = std::move(original);
+        writeSettings();
+    }
 }
 
 void Controller::systemColorsChanged() {
@@ -220,7 +234,7 @@ void Controller::checkAutomation(bool force) {
 
 void Controller::loadNotepadThemes() {
     if (!std::exchange(notepadThemesLoaded_, true)) {
-        library_.addNotepadThemes(backend_.installedThemeFolders(), ownStyleFile);
+        library_.addNotepadThemes(backend_.installedThemeFolders(), ownStyleFiles);
     }
 }
 
@@ -232,12 +246,13 @@ void Controller::use(const std::string& id) {
         return;
     }
     flush();
-    beforeTuning_.reset();
-    tuning_ = {};
-    undo_.clear();
-    redo_.clear();
+    forgetEdits();
     if (settings_.theme.empty()) {
         captureOriginal(true);
+        if (const auto options = takeSetAside(false); !options.empty()) {
+            backend_.restore(options);
+        }
+        settings_.freshLook = false;
     }
     settings_.theme = id;
     (theme->dark ? settings_.automation.darkTheme : settings_.automation.lightTheme) = id;
@@ -294,25 +309,100 @@ void Controller::toggleFavorite(const std::string& id) {
     saveSettings();
 }
 
+/// Undo and tuning belong to the theme in use.
+void Controller::forgetEdits() {
+    beforeTuning_.reset();
+    tuning_ = {};
+    undo_.clear();
+    redo_.clear();
+}
+
+/// Keeps the options of a look that a fresh Notepad++ has otherwise. The rest stays as it was set aside earlier.
+void Controller::setAside(const Backend::Values& look) {
+    const auto& fresh = freshOptions();
+    for (const auto& [name, value] : look) {
+        if (const auto found = fresh.find(name); found != fresh.end() && found->second != value) {
+            settings_.setAside[name] = value;
+        }
+    }
+}
+
+/// Takes out what has been set aside, without the options that the user has changed in the meantime. Those of light
+/// mode can only come back once it is in use again.
+Backend::Values Controller::takeSetAside(bool light) {
+    if (settings_.setAside.empty()) {
+        return {};
+    }
+    const auto present = backend_.captureOptions();
+    const auto& fresh = freshOptions();
+    Backend::Values options;
+    std::erase_if(settings_.setAside, [&](const auto& entry) {
+        if (!light && entry.first.starts_with("light.")) {
+            return false;
+        }
+        const auto now = present.find(entry.first);
+        const auto before = fresh.find(entry.first);
+        if (now == present.end() || before == fresh.end() || now->second == before->second) {
+            options.insert(entry);
+        }
+        return true;
+    });
+    return options;
+}
+
+/// The user has set these options here, so no other values of them come back.
+void Controller::chosen(const Backend::Values& options) {
+    for (const auto& [id, value] : options) {
+        const auto* option = findNativeOption(id);
+        if (option != nullptr && settings_.setAside.erase(capturedName(*option, backend_.editorIsDark())) > 0) {
+            saveSettings();
+        }
+    }
+}
+
+void Controller::useFreshLook() {
+    flush();
+    forgetEdits();
+    captureOriginal(settings_.theme.empty()); // Notepad++ is in dark mode from here on, as with a theme
+    setAside(backend_.captureOptions());
+    settings_.theme.clear();
+    settings_.freshLook = true;
+    writeSettings();
+    applyPending_ = false;
+    const auto [light, problem] = backend_.useFreshLook();
+    setAside(light);
+    settings_.original.insert(light.begin(), light.end());
+    writeSettings();
+    if (!problem.empty()) {
+        say(fromUtf8(problem), true);
+    } else {
+        say(settings_.setAside.empty()
+                ? L"Notepad++ looks as freshly installed."
+                : L"Notepad++ looks as freshly installed. Your layout comes back with the next theme.");
+    }
+    palettes_.clear();
+    refreshPalette();
+}
+
 void Controller::useOriginal(bool everything) {
     if (settings_.original.empty()) {
         return;
     }
     flush();
-    beforeTuning_.reset();
-    tuning_ = {};
-    undo_.clear();
-    redo_.clear();
-    settings_.theme.clear();
+    forgetEdits();
     applyPending_ = false;
-    if (const auto problem = backend_.restore(settings_.original, everything); !problem.empty()) {
-        say(fromUtf8(problem), true);
-    } else {
-        say(everything ? L"Notepad++ looks as it did before the plugin." : L"Notepad++ has its own colors back.");
-    }
+    const bool colors = colorsReplaced();
+    Backend::Values look = everything ? Backend::Values{} : takeSetAside(true);
+    std::copy_if(settings_.original.begin(), settings_.original.end(), std::inserter(look, look.end()),
+                 [&](const auto& entry) { return namesOption(entry.first) ? everything : colors; });
+    settings_.theme.clear();
+    settings_.freshLook = false;
     if (everything) {
         settings_.original.clear();
+        settings_.setAside.clear();
     }
+    backend_.restore(look);
+    say(everything ? L"Notepad++ looks as it did before the plugin." : L"Your colors from before the plugin are back.");
     saveSettings();
     palettes_.clear();
     refreshPalette();
@@ -320,10 +410,7 @@ void Controller::useOriginal(bool everything) {
 
 void Controller::leave() {
     applyPending_ = false;
-    beforeTuning_.reset();
-    tuning_ = {};
-    undo_.clear();
-    redo_.clear();
+    forgetEdits();
     settings_.theme.clear();
     saveSettings();
     refreshPalette();
@@ -482,10 +569,7 @@ void Controller::rename(const std::string& name) {
         return;
     }
     replaceThemeIds(settings_, {{oldId, newId}});
-    undo_.clear();
-    redo_.clear();
-    beforeTuning_.reset();
-    tuning_ = {};
+    forgetEdits();
     palettes_.clear();
     saveSettings();
 }
@@ -618,6 +702,7 @@ void Controller::change(const std::function<void(Settings&)>& change) {
 
 void Controller::setOption(const NativeOption& option, int value) {
     captureOriginal(false);
+    chosen({{std::string(option.id), {}}});
     if (!backend_.setOption(option, value)) {
         say(L"Notepad++ did not accept this change.", true);
     }
@@ -625,6 +710,7 @@ void Controller::setOption(const NativeOption& option, int value) {
 
 void Controller::setOptionText(const NativeOption& option, const std::wstring& value) {
     captureOriginal(false);
+    chosen({{std::string(option.id), {}}});
     if (!backend_.setOptionText(option, value)) {
         say(L"Notepad++ did not accept this change.", true);
     }
@@ -632,6 +718,9 @@ void Controller::setOptionText(const NativeOption& option, const std::wstring& v
 
 void Controller::setDialogFont(const std::wstring& family) {
     captureOriginal(false);
+    if (settings_.setAside.erase("dialogFont") > 0) {
+        saveSettings();
+    }
     if (!backend_.setDialogFont(family)) {
         say(L"Notepad++ did not accept this font.", true);
     }
@@ -664,6 +753,7 @@ std::span<const Layout> Controller::layoutPresets() {
 
 void Controller::useLayout(const Layout& layout) {
     captureOriginal(false);
+    chosen(layout.options);
     backend_.setOptions(layout.options);
     change([&layout](Settings& settings) {
         const int opacity = settings.frame.opacity;
@@ -751,19 +841,23 @@ void Controller::useBackup(Backup backup) {
     }
     next.layouts = std::move(layouts);
 
-    captureOriginal(false);
-    backend_.setOptions(backup.options);
-    if (!backup.dialogFont.empty()) {
-        (void)backend_.setDialogFont(fromUtf8(backup.dialogFont));
-    }
     if (usesNotepadThemes(next)) {
         loadNotepadThemes();
     }
     const bool missing = !next.theme.empty() && library_.find(next.theme) == nullptr;
-    use(next.theme);
+    use(next.theme); // comes first, because some options belong to the mode in use
+    captureOriginal(false);
+    chosen(backup.options);
+    backend_.setOptions(backup.options);
+    if (!backup.dialogFont.empty()) {
+        settings_.setAside.erase("dialogFont");
+        (void)backend_.setDialogFont(fromUtf8(backup.dialogFont));
+    }
     change([&next](Settings& settings) {
         next.theme = settings.theme;
         next.original = settings.original;
+        next.freshLook = settings.freshLook;
+        next.setAside = settings.setAside;
         next.welcomed = true;
         settings = next;
     });

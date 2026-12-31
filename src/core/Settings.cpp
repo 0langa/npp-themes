@@ -191,6 +191,8 @@ Settings parseSettings(std::string_view text) {
     reader.read("adaptOwnLanguages", settings.adaptOwnLanguages);
     reader.read("favorites", settings.favorites);
     reader.read("original", settings.original);
+    reader.read("freshLook", settings.freshLook);
+    reader.read("setAside", settings.setAside);
     reader.read("welcomed", settings.welcomed);
     readFrame(reader.child("window"), settings.frame);
 
@@ -255,6 +257,8 @@ std::string serializeSettings(const Settings& settings) {
     }
     document["layouts"] = std::move(layouts);
     document["original"] = settings.original;
+    document["freshLook"] = settings.freshLook;
+    document["setAside"] = settings.setAside;
     document["welcomed"] = settings.welcomed;
     return document.dump(2, ' ', false, Json::error_handler_t::replace) + "\n";
 }
@@ -283,9 +287,9 @@ std::optional<Backup> parseBackup(std::string_view text) {
 
 std::string serializeBackup(const Backup& backup) {
     Json document = Json::parse(serializeSettings(backup.settings));
-    // These two belong to this computer.
-    document.erase("original");
-    document.erase("welcomed");
+    for (const char* name : {"original", "freshLook", "setAside", "welcomed"}) {
+        document.erase(name); // these belong to this computer
+    }
     document["options"] = backup.options;
     document["dialogFont"] = backup.dialogFont;
     Json themes = Json::object();

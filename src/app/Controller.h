@@ -34,8 +34,14 @@ class Controller {
     [[nodiscard]] const std::filesystem::path& folder() const {
         return folder_;
     }
-    /// Nothing while Notepad++'s own look is in use.
+    /// The theme in use, if there is one.
     [[nodiscard]] const Theme* active() const;
+    /// Whether Notepad++ has the look of a fresh installation, chosen here.
+    [[nodiscard]] bool freshLookInUse() const;
+    /// Whether the colors are the plugin's doing and `useOriginal` would bring others back.
+    [[nodiscard]] bool colorsReplaced() const {
+        return !settings_.theme.empty() || settings_.freshLook;
+    }
     /// The colors in use, or colors that go with Notepad++'s own look.
     [[nodiscard]] const Palette& palette() const {
         return palette_;
@@ -63,7 +69,9 @@ class Controller {
     void switchBrightness();
     [[nodiscard]] bool isFavorite(std::string_view id) const;
     void toggleFavorite(const std::string& id);
-    /// Back to Notepad++'s own colors, and with `everything` its other options as well.
+    /// The look of a freshly installed Notepad++. The options in use until then come back with the next theme.
+    void useFreshLook();
+    /// Back to the colors from before the plugin, and with `everything` to the other options as well.
     void useOriginal(bool everything);
     /// The user has given the editor other colors without the plugin. They win.
     void leave();
@@ -123,12 +131,17 @@ class Controller {
 
   private:
     void captureOriginal(bool colors);
+    void setAside(const Backend::Values& look);
+    [[nodiscard]] Backend::Values takeSetAside(bool light);
+    void chosen(const Backend::Values& options);
+    void forgetEdits();
     void refreshPalette();
     void applySoon() {
         applyPending_ = true;
     }
     void applyNow();
     void saveSettings();
+    void writeSettings();
     [[nodiscard]] Theme withAccent(Theme theme) const;
     [[nodiscard]] Theme* editable(bool& copied);
     void replaceActive(const Theme& theme);

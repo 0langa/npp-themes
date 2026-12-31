@@ -1,6 +1,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -39,7 +40,7 @@ const std::string& styleModel() {
     request.palette = &palette;
     request.text = text;
     request.modelXml = styleModel();
-    request.previousXml = previous;
+    request.previousXml = {previous};
     request.baseXml = base;
     return buildStyleFile(request);
 }
@@ -197,6 +198,51 @@ TEST(style_files_keep_what_belongs_to_the_user) {
     CHECK(styleFileFor(theme, {}, "<NotepadPlus>") == styleFileFor(theme));
 }
 
+TEST(words_come_from_several_style_files_and_the_font_from_the_last) {
+    const auto withWords = [](std::string xml, std::string_view style, const std::string& words) {
+        const auto end = xml.find("/>", xml.find(style));
+        return xml.replace(end, 2, ">" + words + "</WordsStyle>");
+    };
+    const Theme theme = parseTheme(builtInThemes().front());
+    const Palette palette = resolve(theme);
+    StyleFileRequest request;
+    request.theme = &theme;
+    request.palette = &palette;
+    request.modelXml = styleModel();
+    request.previousXml = {
+        withWords(styleFileFor(theme, {.fontFamily = "Arial"}), "name=\"INSTRUCTION WORD\"", "of the theme"),
+        withWords(styleFileFor(theme, {.fontFamily = "Consolas", .fontSize = 13}), "name=\"TYPE WORD\"",
+                  "of the user")};
+    const std::string next = buildStyleFile(request);
+    CHECK(next.find(">of the theme</WordsStyle>") != std::string::npos);
+    CHECK(next.find(">of the user</WordsStyle>") != std::string::npos);
+    CHECK(next.find("Arial") == std::string::npos);
+    // For the options that take away formatting, Notepad++ needs the same font a second time.
+    CHECK(count(next, "fontName=\"Consolas\"") == 2 && count(next, "fontSize=\"13\"") == 2);
+}
+
+TEST(the_look_of_a_fresh_installation_can_be_told_apart) {
+    const std::string& model = styleModel();
+    CHECK(looksTheSame(model, model));
+    const auto changed = [&model](std::string_view from, std::string_view to) {
+        std::string xml = model;
+        return xml.replace(xml.find(from), from.size(), to);
+    };
+    CHECK(!looksTheSame(changed("fgColor=\"804000\"", "fgColor=\"804001\""), model));
+    CHECK(!looksTheSame(changed("fontName=\"Courier New\"", "fontName=\"Consolas\""), model));
+    // Words, languages of the user and styles from a newer version are not a matter of looks.
+    CHECK(looksTheSame(changed("ext=\"\"", "ext=\"mine\""), model));
+    CHECK(looksTheSame(changed("<LexerType name=\"cpp\"", "<LexerType name=\"mine\""), model));
+    CHECK_THROWS(looksTheSame("<NotepadPlus>", model));
+
+    // Such a file can be made without touching the user's own one, and has their words.
+    const std::string own = changed("fgColor=\"804000\"", "fgColor=\"804001\"");
+    const std::array previous{std::string("damaged"), changed("ext=\"\"", "ext=\"mine\""), own};
+    const std::string fresh = buildFreshStyleFile(model, previous);
+    CHECK(looksTheSame(fresh, model) && !looksTheSame(fresh, own));
+    CHECK(count(fresh, "ext=\"mine\"") == 1);
+}
+
 TEST(imported_style_files_keep_their_own_colors) {
     std::string xml = styleModel();
     const Theme imported = importStyleFile(xml, "Base");
@@ -258,8 +304,13 @@ TEST(settings_survive_the_round_trip) {
     settings.favorites = {"dracula", "nord"};
     settings.layouts = {{"Mine", {.rowHeight = 30}, {{"toolbar.visible", "0"}}}};
     settings.original = {{"mode", "2"}};
+    settings.freshLook = true;
+    settings.setAside = {{"option.tabs.compact", "0"}};
     settings.welcomed = true;
     CHECK(parseSettings(serializeSettings(settings)) == settings);
+    const Settings moved = parseBackup(serializeBackup({settings, {}, "Arial", {}}))->settings;
+    CHECK(moved.favorites == settings.favorites && moved.original.empty() && !moved.freshLook &&
+          moved.setAside.empty());
 }
 
 TEST(odd_settings_fall_back_to_defaults) {
@@ -317,6 +368,27 @@ TEST(option_table_is_consistent) {
     CHECK(findNativeOption("nothing") == nullptr);
 }
 
+TEST(every_option_has_the_value_of_a_fresh_installation) {
+    std::set<std::string> names{"dialogFont"};
+    for (const auto& option : nativeOptions()) {
+        for (const bool dark : {false, true}) {
+            const std::string name = capturedName(option, dark);
+            CHECK(namesOption(name) && freshOptions().contains(name));
+            names.insert(name);
+            if (option.kind != NativeOption::Kind::Text) {
+                const int value = std::stoi(freshOptions().at(name));
+                const int last = option.kind == NativeOption::Kind::Number ? option.maximum
+                                 : option.kind == NativeOption::Kind::Toggle
+                                     ? 1
+                                     : static_cast<int>(option.choices.size()) - 1;
+                CHECK(value >= option.minimum && value <= last);
+            }
+        }
+    }
+    CHECK(freshOptions().size() == names.size());
+    CHECK(!namesOption("mode") && !namesOption("light.styles") && !namesOption("dark.colors"));
+}
+
 // ---- Library
 
 TEST(own_themes_are_kept_as_files) {
@@ -365,9 +437,12 @@ TEST(installed_notepad_themes_are_found) {
     CHECK(writeFile(folder.path() / "NppThemes.xml", styleModel()));
     CHECK(writeFile(folder.path() / "Other.xml", "<html/>"));
     ThemeLibrary library(builtInThemes(), folder.path() / "own");
-    library.addNotepadThemes({folder.path()}, "NppThemes");
+    CHECK(writeFile(folder.path() / "Default (as installed).xml", styleModel()));
+    constexpr std::string_view own[] = {"NppThemes", "Default (as installed)"};
+    library.addNotepadThemes({folder.path()}, own);
     CHECK(library.find("npp-installed") != nullptr);
-    CHECK(library.find("npp-nppthemes") == nullptr);
+    CHECK(std::count_if(library.themes().begin(), library.themes().end(),
+                        [](const Theme& theme) { return theme.origin == Theme::Origin::NotepadPlusPlus; }) == 1);
     CHECK(library.find("npp-other") == nullptr);
     CHECK(library.baseStyleFile("Installed") == styleModel());
     CHECK(library.baseStyleFile("Missing").empty());

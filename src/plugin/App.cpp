@@ -19,7 +19,7 @@ enum Command {
     brightnessCommand,
     secondSeparator,
     mergeCommand,
-    originalCommand,
+    freshCommand,
     commandCount
 };
 
@@ -60,8 +60,8 @@ void App::attach(const NppData& data) {
     setCommand(brightnessCommand, L"Switch between light and dark", [] { app().switchBrightness(); });
     setCommand(secondSeparator, L"-", nullptr);
     setCommand(mergeCommand, L"Merge the title bar with the menu", [] { app().toggleMergedTitleBar(); });
-    setCommand(originalCommand, L"Back to Notepad++\u2019s own colors", [] { app().useOriginal(); });
-    backend_.prepareStyleFile();
+    setCommand(freshCommand, L"Notepad++\u2019s own look", [] { app().useFreshLook(); });
+    backend_.prepareStyleFiles();
     ::SetWindowSubclass(host_.window(), onMainWindow, mainSubclass, 0);
 }
 
@@ -271,9 +271,9 @@ void App::toggleMergedTitleBar() {
     }
 }
 
-void App::useOriginal() {
-    if (controller_ && controller_->active() != nullptr) {
-        controller_->useOriginal(false);
+void App::useFreshLook() {
+    if (controller_) {
+        controller_->useFreshLook();
         settle();
     }
 }

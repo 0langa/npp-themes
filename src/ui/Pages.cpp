@@ -60,6 +60,41 @@ constexpr std::array<PageInfo, static_cast<std::size_t>(Page::Count)> pageInfo{{
     return theme.author.empty() ? L"" : L"by " + fromUtf8(theme.author);
 }
 
+constexpr std::wstring_view freshName = L"Notepad++\u2019s own look";
+
+/// What Notepad++ looks like right after the installation, for the picture on its card.
+[[nodiscard]] const Palette& freshPalette() {
+    static const Palette palette = [] {
+        Theme theme;
+        theme.dark = false;
+        for (const auto& [slot, color] :
+             {std::pair{Slot::Background, 0xFFFFFFu}, std::pair{Slot::Foreground, 0x000000u},
+              std::pair{Slot::Accent, 0xFAAA3Cu}, std::pair{Slot::Window, 0xF0F0F0u}, std::pair{Slot::Bar, 0xF0F0F0u},
+              std::pair{Slot::Input, 0xFFFFFFu}, std::pair{Slot::WindowText, 0x000000u},
+              std::pair{Slot::Icons, 0x4A7EBBu}, std::pair{Slot::CurrentLine, 0xE8E8FFu},
+              std::pair{Slot::Caret, 0x8000FFu}, std::pair{Slot::Gutter, 0xE4E4E4u},
+              std::pair{Slot::LineNumber, 0x808080u}}) {
+            theme[slot] = rgb(color);
+        }
+        for (const auto& [role, color] : {std::pair{Role::Comment, 0x008000u}, std::pair{Role::Keyword, 0x0000FFu},
+                                          std::pair{Role::Type, 0x8000FFu}, std::pair{Role::Number, 0xFF8000u},
+                                          std::pair{Role::String, 0x808080u}, std::pair{Role::Operator, 0x000080u},
+                                          std::pair{Role::Function, 0x000000u}, std::pair{Role::Variable, 0x000000u},
+                                          std::pair{Role::Property, 0x000000u}, std::pair{Role::Constant, 0x0000FFu}}) {
+            theme[role].color = rgb(color);
+        }
+        return resolve(theme);
+    }();
+    return palette;
+}
+
+/// Marks the picture of the look in use.
+void checkBadge(Canvas& canvas, const UiColors& colors, const Rect& picture) {
+    const Point center{picture.right() - 12, picture.y + 12};
+    canvas.fillCircle(center, 10, colors.accent);
+    canvas.icon(symbol::check, {center.x - 10, center.y - 10, 20, 20}, 11, colors.onAccent);
+}
+
 } // namespace
 
 void Pages::draw(Ui& ui, Size size) {
@@ -178,15 +213,13 @@ void Pages::sidebar(Ui& ui, const Rect& area) {
     }
 
     // What is in use, always in view, with the quickest switches.
-    const Theme* active = controller_.active();
     const Rect box{area.x + 12, area.bottom() - 92, area.w - 24, 80};
     if (box.y < y) {
         return;
     }
     canvas.fillRounded(box, 8, mix(colors.sidebar, colors.text, 0.06));
     const Color ink = ensureContrast(colors.text, colors.sidebar, 7);
-    canvas.text(active != nullptr ? shownName(*active) : L"Notepad++\u2019s own look",
-                {box.x + 14, box.y + 10, box.w - 24, 20}, {.size = 13, .weight = Weight::Semibold}, ink);
+    canvas.text(lookInUse(), {box.x + 14, box.y + 10, box.w - 24, 20}, {.size = 13, .weight = Weight::Semibold}, ink);
     const bool dark = controller_.palette().dark;
     const Rect row{box.x + 8, box.y + 38, box.w - 16, 32};
     const float part = (row.w - 16) / 3;
@@ -200,6 +233,13 @@ void Pages::sidebar(Ui& ui, const Rect& area) {
     if (ui.iconButton("quick.next", {row.x + 2 * part + 16, row.y, part, row.h}, symbol::chevronRight, L"Next theme")) {
         controller_.useNeighbor(1);
     }
+}
+
+std::wstring Pages::lookInUse() const {
+    if (const Theme* theme = controller_.active()) {
+        return shownName(*theme);
+    }
+    return controller_.freshLookInUse() ? std::wstring(freshName) : L"No theme in use";
 }
 
 // ---- Themes --------------------------------------------------------------------------------------------------------
@@ -222,8 +262,8 @@ void Pages::themesPage(Ui& ui) {
     exportButton(ui, tool(0, toolWidth));
     saveRow(ui);
     if (!controller_.settings().welcomed) {
-        ui.paragraph(L"Pick a theme and the whole window follows at once, menus, tabs and dialogs included. You can go "
-                     L"back to Notepad++\u2019s own look at any time.");
+        ui.paragraph(L"Pick a theme and the whole window follows at once, menus, tabs and dialogs included. The way "
+                     L"back to your present look is on the page Backup and about.");
     }
 
     constexpr std::array<std::wstring_view, 6> filters{L"All",       L"Dark",   L"Light",
@@ -317,12 +357,12 @@ void Pages::themeFileRows(Ui& ui) {
     }
 }
 
-void Pages::themeGrid(Ui& ui, const std::vector<const Theme*>& themes, bool withOriginal) {
+void Pages::themeGrid(Ui& ui, const std::vector<const Theme*>& themes, bool withFreshLook) {
     const float width = ui.column().w;
     const int columns = std::max(2, static_cast<int>((width + cardGap) / (184 + cardGap)));
     const float cardWidth = (width - cardGap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
     const float cardHeight = cardWidth * 0.56f + 52;
-    const int count = static_cast<int>(themes.size()) + (withOriginal ? 1 : 0);
+    const int count = static_cast<int>(themes.size()) + (withFreshLook ? 1 : 0);
     Rect row{};
     // Drawing may change the list of themes, so the pointers are not used after a click.
     const auto before = controller_.settings().theme;
@@ -331,10 +371,10 @@ void Pages::themeGrid(Ui& ui, const std::vector<const Theme*>& themes, bool with
             row = ui.take(cardHeight, cardGap);
         }
         const Rect card{row.x + static_cast<float>(i % columns) * (cardWidth + cardGap), row.y, cardWidth, cardHeight};
-        if (withOriginal && i == 0) {
-            originalCard(ui, card);
+        if (withFreshLook && i == 0) {
+            freshCard(ui, card);
         } else {
-            themeCard(ui, card, *themes[static_cast<std::size_t>(i - (withOriginal ? 1 : 0))]);
+            themeCard(ui, card, *themes[static_cast<std::size_t>(i - (withFreshLook ? 1 : 0))]);
         }
         if (controller_.settings().theme != before) {
             (void)ui.animate(ui.id("refresh"), static_cast<float>(i));
@@ -342,25 +382,28 @@ void Pages::themeGrid(Ui& ui, const std::vector<const Theme*>& themes, bool with
     }
 }
 
-void Pages::originalCard(Ui& ui, const Rect& area) {
-    const auto state = ui.contact("theme.original", area, WidgetRole::Card, L"Notepad++\u2019s own look",
-                                  controller_.active() == nullptr);
+void Pages::freshCard(Ui& ui, const Rect& area) {
+    const bool active = controller_.freshLookInUse();
+    const auto card = ui.contact("theme.fresh", area, WidgetRole::Card, std::wstring(freshName), active);
     if (ui.visible(area)) {
         auto& canvas = ui.canvas();
         const auto& colors = ui.colors();
-        const bool active = controller_.active() == nullptr;
-        canvas.fillRounded(area, 8, mix(colors.surface, colors.surfaceHover, state.hover));
         const Rect picture{area.x + 6, area.y + 6, area.w - 12, area.h - 52};
-        canvas.fillRounded(picture, 6, mix(colors.background, colors.text, 0.08));
-        canvas.icon(symbol::undo, picture, 26, colors.muted);
-        canvas.outline(area, 8, active ? colors.accent : colors.border, active ? 2.0f : 1.0f);
-        canvas.text(L"Notepad++\u2019s own look", {area.x + 14, picture.bottom() + 6, area.w - 28, 20},
+        canvas.fillRounded(area, 8, mix(colors.surface, colors.surfaceHover, card.hover));
+        drawWindowPreview(canvas, picture, freshPalette(),
+                          {.titleBar = FrameOptions::TitleBar::Windows, .toolbar = true});
+        canvas.outline(area, 8, active ? colors.accent : mix(colors.border, colors.muted, card.hover),
+                       active ? 2.0f : 1.0f);
+        canvas.text(freshName, {area.x + 14, picture.bottom() + 6, area.w - 28, 20},
                     {.size = 13.5f, .weight = Weight::Semibold}, colors.text);
-        canvas.text(L"As it was before", {area.x + 14, picture.bottom() + 25, area.w - 28, 16}, {.size = 11.5f},
+        canvas.text(L"As freshly installed", {area.x + 14, picture.bottom() + 25, area.w - 28, 16}, {.size = 11.5f},
                     colors.muted);
+        if (active) {
+            checkBadge(canvas, colors, picture);
+        }
     }
-    if (state.clicked && controller_.active() != nullptr) {
-        controller_.useOriginal(false);
+    if (card.clicked) { // also if it is in use already, because the user may have changed something since
+        controller_.useFreshLook();
     }
 }
 
@@ -402,9 +445,7 @@ void Pages::themeCard(Ui& ui, const Rect& area, const Theme& theme) {
         }
         canvas.icon(symbol::more, moreArea, 14, pointed ? colors.muted : mix(colors.surface, colors.muted, 0.6));
         if (active) {
-            const Point badge{picture.right() - 12, picture.y + 12};
-            canvas.fillCircle(badge, 10, colors.accent);
-            canvas.icon(symbol::check, {badge.x - 10, badge.y - 10, 20, 20}, 11, colors.onAccent);
+            checkBadge(canvas, colors, picture);
         }
     }
     if (star.clicked) {
@@ -558,12 +599,12 @@ void Pages::colorHeader(Ui& ui) {
                     {.size = 12, .wrap = true}, colors.muted);
         y += 38;
     } else {
-        canvas.text(theme != nullptr ? shownName(*theme) : L"Notepad++\u2019s own look", {side.x, y, side.w, 26},
-                    {.size = 17, .weight = Weight::Semibold}, colors.text);
+        canvas.text(lookInUse(), {side.x, y, side.w, 26}, {.size = 17, .weight = Weight::Semibold}, colors.text);
         y += 28;
         std::wstring about = theme != nullptr ? originText(*theme) : L"";
         about += about.empty() ? L"" : L". ";
-        about += L"The first change makes your own copy, the original stays as it is.";
+        about += theme != nullptr ? L"The first change makes your own copy, the original stays as it is."
+                                  : L"The first change makes a theme of your own.";
         canvas.text(about, {side.x, y, side.w, 52}, {.size = 12, .wrap = true}, colors.muted);
         y += 52;
     }
@@ -831,6 +872,15 @@ void Pages::editorPage(Ui& ui) {
     nativeRows(ui, NativeOption::Group::Marks);
     ui.section(L"Text");
     nativeRows(ui, NativeOption::Group::Text);
+    overrideRows(ui);
+}
+
+/// Without a theme, these would bring up colors that the plugin knows nothing about.
+void Pages::overrideRows(Ui& ui) {
+    if (controller_.active() != nullptr) {
+        ui.section(L"Less formatting");
+        nativeRows(ui, NativeOption::Group::Overrides);
+    }
 }
 
 // ---- Window --------------------------------------------------------------------------------------------------------
@@ -1088,15 +1138,17 @@ void Pages::automaticPage(Ui& ui) {
 // ---- Backup and about ----------------------------------------------------------------------------------------------
 
 void Pages::goingBackRows(Ui& ui) {
-    const bool changed = !controller_.settings().original.empty();
-    if (ui.buttonRow("backup.colors", L"Bring back Notepad++\u2019s own colors",
-                     L"Your themes and settings here are kept", L"Bring back", ButtonLook::Normal,
-                     controller_.active() != nullptr)) {
+    if (ui.buttonRow("backup.fresh", freshName, L"As freshly installed. Your layout comes back with the next theme",
+                     L"Use it")) {
+        controller_.useFreshLook();
+    }
+    if (ui.buttonRow("backup.colors", L"Your colors from before the plugin", L"Toolbar, tabs and margins stay",
+                     L"Bring back", ButtonLook::Normal, controller_.colorsReplaced())) {
         controller_.useOriginal(false);
     }
     if (ui.buttonRow("backup.everything", L"Undo everything",
-                     L"Colors, toolbar, tabs and margins as they were. Do this before removing the plugin", L"Undo all",
-                     ButtonLook::Danger, changed)) {
+                     L"All as it was before the plugin. Do this before you remove it", L"Undo all", ButtonLook::Danger,
+                     !controller_.settings().original.empty())) {
         controller_.useOriginal(true);
     }
 }
@@ -1177,6 +1229,7 @@ void Pages::results(Ui& ui) {
     nativeRows(ui, NativeOption::Group::Marks);
     ui.section(L"Text");
     nativeRows(ui, NativeOption::Group::Text);
+    overrideRows(ui);
     ui.section(L"Automatic");
     automaticRows(ui);
     ui.section(L"Files");

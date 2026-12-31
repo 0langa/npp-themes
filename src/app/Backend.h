@@ -34,13 +34,22 @@ class Backend {
     /// Returns what went wrong in a sentence for the user, or nothing.
     [[nodiscard]] virtual std::string apply(const Look& look) = 0;
 
-    /// The present colors, for `restore`. Asked right before the first theme is applied, so this may already switch to
-    /// the mode that themes need.
-    [[nodiscard]] virtual Values captureColors() = 0;
-    /// The other options of the present look. Their keys start with "option.".
+    /// The present colors, and what else Notepad++ keeps separately for light and dark mode. Asked right before a theme
+    /// is applied, so this ends in dark mode, which themes need. After `useFreshLook`, the result has only what the
+    /// user has changed since.
+    [[nodiscard]] virtual Values captureColors(bool afterFreshLook) = 0;
+    /// The other options of the present look, named as `capturedName` does it.
     [[nodiscard]] virtual Values captureOptions() = 0;
-    /// Goes back to a captured look: its colors, and with `everything` its other options as well.
-    [[nodiscard]] virtual std::string restore(const Values& original, bool everything) = 0;
+    /// Brings back what a captured look names. Its "mode" stands for the colors: with it, the plugin's own part of the
+    /// look goes as well.
+    virtual void restore(const Values& look) = 0;
+
+    struct FreshStart {
+        Values light;        // what light mode looked like until then, which only shows on the way
+        std::string problem; // in a sentence for the user, or nothing
+    };
+    /// Gives Notepad++ the look it has right after its installation.
+    [[nodiscard]] virtual FreshStart useFreshLook() = 0;
 
     [[nodiscard]] virtual std::optional<int> option(const NativeOption& option) = 0;
     virtual bool setOption(const NativeOption& option, int value) = 0;

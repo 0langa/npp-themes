@@ -85,6 +85,10 @@ function Invoke-Script([string]$Script) {
         })
 }
 
+function Get-Lines([string]$Script, [string]$Pattern) {
+    @((Get-Content -LiteralPath (Join-Path $work "log-$Script.txt") -Encoding utf8) -match $Pattern)
+}
+
 function Get-Colors([string]$Theme) {
     $colors = (Get-Content -Raw -LiteralPath (Join-Path $repository "themes\$Theme.json") -Encoding utf8 | ConvertFrom-Json).colors
     @{ text = $colors.foreground; background = $colors.background }
@@ -101,6 +105,16 @@ function Assert-Same($State, $Before, [string]$When) {
     foreach ($key in 'dark', 'colors', 'text', 'background', 'menu', 'style') {
         Assert ($State[$key] -eq $Before[$key]) "$When`: $key is $($State[$key]) instead of $($Before[$key])"
     }
+}
+
+# "look name=value|name=value|..."
+function Assert-SameLook([string]$Look, [string]$Before, [string]$When) {
+    $was = $Before -split '\|'
+    $is = $Look -split '\|'
+    $changes = @(for ($i = 0; $i -lt [Math]::Max($was.Count, $is.Count); ++$i) {
+            if ($is[$i] -ne $was[$i]) { "$($is[$i]) instead of $($was[$i])" }
+        })
+    Assert ($Look -and $changes.Count -eq 0) "$When`: $($changes -join ', ')"
 }
 
 Write-Host "Notepad++ $((Get-Item -LiteralPath (Join-Path $app 'notepad++.exe')).VersionInfo.ProductVersion), first start"
@@ -121,32 +135,64 @@ Assert (Test-Path -LiteralPath (Join-Path $app 'plugins\Config\NppThemes\themes\
 
 Write-Host 'Second start'
 $second = @(Invoke-Script '2-restart')
-if ($second.Count -eq 2) {
+$untouched = Get-Lines '1-first-start' '^look '
+$looks = Get-Lines '2-restart' '^look '
+if ($second.Count -eq 3 -and $looks.Count -eq 4) {
     Assert-Theme $second[0] 'dracula' 'After a restart'
     Assert ($second[0].menu -eq '0') 'After a restart: the menu bar is back'
-    Assert-Same $second[1] $first[0] 'Undone'
+    Assert ($looks[0] -ne $untouched) 'Options changed in the window: no difference'
+    Assert-Same $second[1] $first[0] 'Own look'
+    Assert-SameLook $looks[1] $untouched 'Own look'
+    Assert-SameLook $looks[2] $looks[0] 'The next theme after the own look'
+    Assert-Same $second[2] $first[0] 'Undone'
+    Assert-SameLook $looks[3] $untouched 'Undone'
 } else {
-    $problems.Add("2-restart: $($second.Count) states instead of 2")
+    $problems.Add("2-restart: $($second.Count) states instead of 3, $($looks.Count) looks instead of 4")
 }
-$typed = Get-Content -LiteralPath (Join-Path $work 'log-1-first-start.txt') -Encoding utf8 | Where-Object { $_ -match '^documents ' }
-Assert ($typed -eq 'documents 2 focus=caret') "Typing: $typed"
-$options = Get-Content -LiteralPath (Join-Path $work 'log-2-restart.txt') -Encoding utf8 | Where-Object { $_ -match '^options ' }
-Assert ($options -match 'failed=0$') "Options: $options"
+$typed = Get-Lines '1-first-start' '^documents '
+Assert ("$typed" -eq 'documents 2 focus=caret') "Typing: $typed"
+$options = Get-Lines '2-restart' '^options '
+Assert ("$options" -match 'failed=0$') "Options: $options"
 
 Write-Host 'Third start'
 $third = @(Invoke-Script '3-undone')
 if ($third.Count -eq 1) {
     Assert-Same $third[0] $first[0] 'Undone, after a restart'
+    Assert-SameLook (Get-Lines '3-undone' '^look ') $untouched 'Undone, after a restart'
 } else {
     $problems.Add("3-undone: $($third.Count) states instead of 1")
 }
+
+Write-Host 'Own styles'
+$styles = Join-Path $app 'stylers.xml'
+$python = '<LexerType name="python" desc="Python" ext="'
+$changed = [System.IO.File]::ReadAllText((Join-Path $app 'stylers.model.xml')) -replace
+'(name="Default Style" styleID="32" fgColor=)"000000" bgColor="FFFFFF"', '$1"112233" bgColor="FFF8E0"' -replace
+$python, "${python}snake"
+[System.IO.File]::WriteAllText($styles, $changed)
+$own = @(Invoke-Script '6-own-styles')
+$looks = Get-Lines '6-own-styles' '^look '
+if ($own.Count -eq 4 -and $looks.Count -eq 2) {
+    Assert ($own[0].text -eq '#112233' -and $own[0].background -eq '#fff8e0') 'Own styles: not in use'
+    Assert-Same $own[1] $first[0] 'Own look instead of own styles'
+    Assert-Same $own[2] $first[0] 'Own look after a theme'
+    Assert-Same $own[3] $own[0] 'Own styles brought back'
+    Assert-SameLook $looks[1] $looks[0] 'Own styles brought back'
+} else {
+    $problems.Add("6-own-styles: $($own.Count) states instead of 4, $($looks.Count) looks instead of 2")
+}
+foreach ($name in 'NppThemes', 'Default (as installed)') {
+    $content = Get-Content -Raw -LiteralPath (Join-Path $app "themes\$name.xml") -Encoding utf8
+    Assert $content.Contains("${python}snake") "Own styles: $name.xml lacks a file extension of the user"
+}
+Assert ([System.IO.File]::ReadAllText($styles).Contains('fgColor="112233" bgColor="FFF8E0"')) 'Own styles: the file was changed'
 
 Write-Host 'Notification area'
 $configuration = Join-Path $app 'config.xml'
 $changed = [System.IO.File]::ReadAllText($configuration) -replace '(<GUIConfig name="TrayIcon">)[^<]*', '$1yes'
 [System.IO.File]::WriteAllText($configuration, $changed)
 $null = Invoke-Script '5-notification-area'
-$seen = (Get-Content -LiteralPath (Join-Path $work 'log-5-notification-area.txt') -Encoding utf8) -match '^(windows|focus) '
+$seen = Get-Lines '5-notification-area' '^(windows|focus) '
 $expected = 'windows main=1 themes=1', 'windows main=0 themes=0', 'windows main=1 themes=1', 'focus Scintilla',
 'windows main=1 themes=0'
 Assert (($seen -join '; ') -eq ($expected -join '; ')) "Notification area: $($seen -join '; ')"

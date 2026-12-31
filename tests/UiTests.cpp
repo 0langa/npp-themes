@@ -93,7 +93,31 @@ TEST(clicking_a_card_uses_the_theme) {
     CHECK(stage.controller.isFavorite("modern-light"));
     CHECK(stage.controller.settings().theme == "modern-light"); // the star is not the card
     CHECK(stage.click(L"Notepad++\u2019s own look"));
-    CHECK(stage.controller.active() == nullptr);
+    CHECK(stage.controller.freshLookInUse());
+}
+
+TEST(there_are_three_ways_back) {
+    Stage stage;
+    stage.window.pages().show(Page::Backup);
+    stage.rest();
+    CHECK(!stage.find(L"Bring back")->enabled && !stage.find(L"Undo all")->enabled);
+    stage.controller.use("nord");
+    CHECK(stage.click(L"Use it"));
+    CHECK(stage.controller.freshLookInUse());
+    CHECK(stage.click(L"Bring back"));
+    CHECK(!stage.controller.colorsReplaced() && !stage.controller.settings().original.empty());
+    CHECK(stage.click(L"Undo all"));
+    CHECK(stage.controller.settings().original.empty());
+}
+
+TEST(formatting_can_be_taken_away_from_a_theme) {
+    Stage stage;
+    stage.window.pages().search(L"syntax colors");
+    stage.rest();
+    CHECK(stage.find(L"No syntax colors") == nullptr); // Notepad++ would show the text in its own yellow
+    stage.controller.use("nord");
+    CHECK(stage.click(L"No syntax colors"));
+    CHECK(stage.editor.option(*findNativeOption("overrides.text")) == 1);
 }
 
 TEST(a_click_reaches_what_lies_on_top) {

@@ -1,7 +1,9 @@
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/Theme.h"
 
@@ -28,12 +30,21 @@ struct StyleFileRequest {
     std::string_view modelXml;
     /// The Notepad++ theme named by `theme->base`, or empty.
     std::string_view baseXml;
-    /// The style file in use until now. Its font, file extensions and own keywords are carried over.
-    std::string_view previousXml;
+    /// The style files in use until now, the latest one last. Their file extensions and own keywords are carried over,
+    /// and the font of the last one.
+    std::vector<std::string> previousXml;
 };
 
 /// Throws std::runtime_error when the model cannot be read.
 [[nodiscard]] std::string buildStyleFile(const StyleFileRequest& request);
+
+/// Notepad++'s own styles, as in `modelXml`, with the file extensions and own keywords of the previous style files.
+/// Throws std::runtime_error when the model cannot be read.
+[[nodiscard]] std::string buildFreshStyleFile(std::string_view modelXml, std::span<const std::string> previousXml);
+
+/// Whether code looks the same with both style files. A style that only one of them knows does not count. Throws
+/// std::runtime_error when one of them cannot be read.
+[[nodiscard]] bool looksTheSame(std::string_view xml, std::string_view otherXml);
 
 /// Reads the colors of a Notepad++ theme. The result keeps the theme's own per-language colors through
 /// `Theme::base`. Throws std::runtime_error when the text is not a style file.

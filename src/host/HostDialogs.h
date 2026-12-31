@@ -40,6 +40,8 @@ class HostDialogs {
     bool setColors(const HostColors& colors);
     /// Colors the toolbar icons. `whole` colors complete icons instead of their accents.
     bool setToolbarColor(Color color, bool whole);
+    /// The color of the toolbar icons if it is not one of Notepad++'s own.
+    [[nodiscard]] std::optional<Color> toolbarColor();
 
     /// Makes a theme file from the themes folder the active one. It is read again if it is active already.
     bool selectTheme(const std::wstring& name);
@@ -61,6 +63,7 @@ class HostDialogs {
     [[nodiscard]] HWND styleConfigurator();
     [[nodiscard]] HWND control(int id);
     [[nodiscard]] HWND control(int id, const wchar_t* className);
+    [[nodiscard]] HWND toolbarColorButton();
     void notify(HWND control, WORD code) const;
     void pickColor(HWND button, Color color);
 

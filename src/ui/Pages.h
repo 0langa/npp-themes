@@ -59,9 +59,9 @@ class Pages {
     void backupPage(Ui& ui);
     void results(Ui& ui);
 
-    void themeGrid(Ui& ui, const std::vector<const Theme*>& themes, bool withOriginal);
+    void themeGrid(Ui& ui, const std::vector<const Theme*>& themes, bool withFreshLook);
     void themeCard(Ui& ui, const Rect& area, const Theme& theme);
-    void originalCard(Ui& ui, const Rect& area);
+    void freshCard(Ui& ui, const Rect& area);
     void themeMenu(Ui& ui);
     void saveButton(Ui& ui, const Rect& area);
     void exportButton(Ui& ui, const Rect& area);
@@ -80,10 +80,12 @@ class Pages {
     void fontRows(Ui& ui);
     void dialogRows(Ui& ui);
     void toolbarColorRow(Ui& ui);
+    void overrideRows(Ui& ui);
     void automaticRows(Ui& ui);
     void goingBackRows(Ui& ui);
     void fileRows(Ui& ui);
 
+    [[nodiscard]] std::wstring lookInUse() const;
     [[nodiscard]] const std::vector<std::wstring>& fonts();
     const std::vector<std::wstring>& dialogFonts(const std::wstring& current);
     [[nodiscard]] std::vector<Color> suggestions() const;

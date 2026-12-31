@@ -224,6 +224,7 @@ HWND HostDialogs::styleConfigurator() {
     if (styleConfigurator_ != nullptr && ::IsWindow(styleConfigurator_)) {
         return styleConfigurator_;
     }
+    controls_.clear();
     styleConfigurator_ = findDialog(controls::themeList, controls::saveStyles);
     if (styleConfigurator_ == nullptr) {
         const QuietScope quiet(true);
@@ -234,7 +235,7 @@ HWND HostDialogs::styleConfigurator() {
 }
 
 HWND HostDialogs::control(int id) {
-    const HWND dialog = preferences();
+    const HWND dialog = controls::inStyleConfigurator(id) ? styleConfigurator() : preferences();
     if (dialog == nullptr) {
         return nullptr;
     }
@@ -456,17 +457,42 @@ bool HostDialogs::setColors(const HostColors& colors) {
     return host_.colors() == colors;
 }
 
-bool HostDialogs::setToolbarColor(Color color, bool whole) {
+HWND HostDialogs::toolbarColorButton() {
     const HWND custom = control(controls::toolbarColorCustom, WC_BUTTONW);
-    const HWND anchor = custom != nullptr ? colorButtonAt(::GetParent(custom), custom, false) : nullptr;
-    if (anchor == nullptr) {
+    return custom != nullptr ? colorButtonAt(::GetParent(custom), custom, false) : nullptr;
+}
+
+bool HostDialogs::setToolbarColor(Color color, bool whole) {
+    const HWND button = toolbarColorButton();
+    if (button == nullptr) {
         return false;
     }
     const QuietScope quiet;
     choose(whole ? controls::toolbarColorWhole : controls::toolbarColorPartial);
     choose(controls::toolbarColorCustom);
-    pickColor(anchor, color);
+    pickColor(button, color);
     return true;
+}
+
+std::optional<Color> HostDialogs::toolbarColor() {
+    const HWND button = checked(controls::toolbarColorCustom).value_or(false) ? toolbarColorButton() : nullptr;
+    if (button == nullptr) {
+        return std::nullopt;
+    }
+    // A color button fills itself with its color, wherever it is asked to paint.
+    const HDC screen = ::GetDC(nullptr);
+    const HDC memory = ::CreateCompatibleDC(screen);
+    const RECT area = screenRect(button);
+    const SIZE size{area.right - area.left, area.bottom - area.top};
+    const HBITMAP bitmap = ::CreateCompatibleBitmap(screen, size.cx, size.cy);
+    const HGDIOBJ before = ::SelectObject(memory, bitmap);
+    ::SendMessageW(button, WM_ERASEBKGND, reinterpret_cast<WPARAM>(memory), 0);
+    const COLORREF color = ::GetPixel(memory, size.cx / 2, size.cy / 2);
+    ::SelectObject(memory, before);
+    ::DeleteObject(bitmap);
+    ::DeleteDC(memory);
+    ::ReleaseDC(nullptr, screen);
+    return color == CLR_INVALID ? std::nullopt : std::optional(fromColorRef(color));
 }
 
 std::optional<std::wstring> HostDialogs::selectedTheme() {

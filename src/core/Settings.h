@@ -53,7 +53,7 @@ struct Layout {
 };
 
 struct Settings {
-    std::string theme; // empty while Notepad++'s own look is in use
+    std::string theme; // empty while none is in use
     Automation automation;
     AccentChoice accent;
     ToolbarIcons toolbarIcons{ToolbarIcons::Accents};
@@ -64,6 +64,8 @@ struct Settings {
     std::vector<std::string> favorites;
     std::vector<Layout> layouts;
     std::map<std::string, std::string> original; // how Notepad++ looked before the first change
+    bool freshLook{};                            // instead of a theme, the look of a freshly installed Notepad++
+    std::map<std::string, std::string> setAside; // options which that has replaced and which have yet to come back
     bool welcomed{};
 
     friend bool operator==(const Settings&, const Settings&) = default;

@@ -1,8 +1,10 @@
 #pragma once
 
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "app/Backend.h"
 #include "host/Host.h"
@@ -19,8 +21,8 @@ class NppBackend : public Backend {
 
     void start(HINSTANCE module);
     void stop();
-    /// Makes sure that Notepad++ lists the plugin's style file. Has to be called while Notepad++ loads its plugins.
-    void prepareStyleFile() const;
+    /// Makes sure that Notepad++ lists the plugin's style files. Has to be called while Notepad++ loads its plugins.
+    void prepareStyleFiles() const;
     /// While `on`, only the frame of the window is styled, which is quick. For the moment before it appears.
     void frameOnly(bool on) {
         frameOnly_ = on;
@@ -42,9 +44,10 @@ class NppBackend : public Backend {
     }
 
     [[nodiscard]] std::string apply(const Look& look) override;
-    [[nodiscard]] Values captureColors() override;
+    [[nodiscard]] Values captureColors(bool afterFreshLook) override;
     [[nodiscard]] Values captureOptions() override;
-    [[nodiscard]] std::string restore(const Values& original, bool everything) override;
+    void restore(const Values& look) override;
+    [[nodiscard]] FreshStart useFreshLook() override;
 
     [[nodiscard]] std::optional<int> option(const NativeOption& option) override;
     bool setOption(const NativeOption& option, int value) override;
@@ -65,14 +68,20 @@ class NppBackend : public Backend {
     [[nodiscard]] std::wstring versionText() override;
 
   private:
-    [[nodiscard]] std::filesystem::path styleFile() const;
+    [[nodiscard]] std::filesystem::path ownStyleFile(const wchar_t* name) const;
     [[nodiscard]] std::filesystem::path styleModel() const;
     [[nodiscard]] std::filesystem::path styleFileNamed(const std::wstring& name) const;
+    [[nodiscard]] std::wstring freshStyles() const;
     [[nodiscard]] bool alreadyApplied(const HostColors& colors, const Palette& palette) const;
     [[nodiscard]] std::string writeStyleFile(const Look& look);
     void applyToolbar(ToolbarIcons icons, Color color);
     void spaceLines() const;
     void adaptOwnLanguage(HWND editor) const;
+    void dropOwnPart();
+    [[nodiscard]] int mode();
+    [[nodiscard]] Values captureMode();
+    [[nodiscard]] Values change(const Values& look);
+    void changeMode(const Values& look);
 
     const Host& host_;
     HostDialogs dialogs_;
@@ -86,9 +95,9 @@ class NppBackend : public Backend {
     bool complete_{};
     int lineSpacing_{};
     bool adaptOwnLanguages_{};
-    std::optional<HostColors> ownColors_; // the last ones the plugin has set
-    std::string styles_;                  // what the style file in use was made from
-    std::wstring stylesToCarryOver_;      // the style file in use before the plugin's own
+    std::optional<HostColors> ownColors_;              // the last ones the plugin has set
+    std::string styles_;                               // what the style file in use was made from
+    std::vector<std::filesystem::path> earlierStyles_; // what the next style file carries over from
     std::optional<std::pair<ToolbarIcons, Color>> toolbar_;
     std::map<std::string, int> valuesAtStart_; // of the options that need a restart
     std::optional<std::wstring> dialogFontAtStart_;

@@ -300,28 +300,62 @@ void carryOver(const StyleDocument& from, const StyleDocument& to) {
     return node ? parseColor(node.attribute(attribute).as_string()) : std::nullopt;
 }
 
+/// Nothing for a file that is empty or damaged.
+[[nodiscard]] std::optional<StyleDocument> readIfPossible(std::string_view xml) {
+    std::optional<StyleDocument> document;
+    try {
+        if (!xml.empty()) {
+            document.emplace(xml);
+        }
+    } catch (const std::runtime_error&) {
+        document.reset();
+    }
+    return document;
+}
+
+[[nodiscard]] std::string textOf(const StyleDocument& document) {
+    std::ostringstream output;
+    document.xml.save(output, "    ", pugi::format_default, pugi::encoding_utf8);
+    return output.str();
+}
+
+/// Everything about a style that can be seen.
+struct Appearance {
+    std::optional<Color> text;
+    std::optional<Color> background;
+    std::string font;
+    int size{};
+    int flags{};
+
+    friend bool operator==(const Appearance&, const Appearance&) = default;
+};
+
+[[nodiscard]] std::unordered_map<std::string, Appearance> appearances(const StyleDocument& document) {
+    std::unordered_map<std::string, Appearance> all;
+    const auto add = [&all](std::string_view language, const pugi::xml_node& style) {
+        all.emplace(styleKey(language, style),
+                    Appearance{readColor(style, "fgColor"), readColor(style, "bgColor"),
+                               style.attribute("fontName").as_string(), style.attribute("fontSize").as_int(),
+                               style.attribute("fontStyle").as_int()});
+    };
+    for (const auto& lexer : document.lexers.children("LexerType")) {
+        for (const auto& style : lexer.children("WordsStyle")) {
+            add(lexer.attribute("name").as_string(), style);
+        }
+    }
+    for (const auto& style : document.globals.children("WidgetStyle")) {
+        add("", style);
+    }
+    return all;
+}
+
 } // namespace
 
 std::string buildStyleFile(const StyleFileRequest& request) {
     const Theme& theme = *request.theme;
     const Palette& palette = *request.palette;
     const StyleDocument document(request.modelXml);
-    std::optional<StyleDocument> base;
-    std::optional<StyleDocument> previous;
-    try {
-        if (!request.baseXml.empty()) {
-            base.emplace(request.baseXml);
-        }
-    } catch (const std::runtime_error&) {
-        base.reset();
-    }
-    try {
-        if (!request.previousXml.empty()) {
-            previous.emplace(request.previousXml);
-        }
-    } catch (const std::runtime_error&) {
-        previous.reset();
-    }
+    const auto base = readIfPossible(request.baseXml);
 
     // A role whose color was edited replaces the base theme's own color in every language.
     std::array<bool, roleCount> edited{};
@@ -363,8 +397,11 @@ std::string buildStyleFile(const StyleFileRequest& request) {
     }
 
     applyGlobals(document, palette);
-    if (previous) {
-        carryOver(*previous, document);
+    std::optional<StyleDocument> previous;
+    for (const auto& xml : request.previousXml) {
+        if (previous = readIfPossible(xml); previous) {
+            carryOver(*previous, document);
+        }
     }
 
     const auto defaults = document.global("Default Style");
@@ -376,16 +413,35 @@ std::string buildStyleFile(const StyleFileRequest& request) {
         return kept.empty() ? std::string(fallback) : kept;
     };
     const std::string family = fontFrom("fontName", request.text.fontFamily, "Consolas");
-    setAttribute(defaults, "fontName", family);
-    setAttribute(defaults, "fontSize",
-                 fontFrom("fontSize", request.text.fontSize > 0 ? std::to_string(request.text.fontSize) : "", "10"));
-    if (const auto global = document.global("Global override")) {
-        setAttribute(global, "fontName", family);
+    const std::string size =
+        fontFrom("fontSize", request.text.fontSize > 0 ? std::to_string(request.text.fontSize) : "", "10");
+    for (const auto& style : {defaults, document.global("Global override")}) {
+        if (style) {
+            setAttribute(style, "fontName", family);
+            setAttribute(style, "fontSize", size);
+        }
     }
 
-    std::ostringstream output;
-    document.xml.save(output, "    ", pugi::format_default, pugi::encoding_utf8);
-    return output.str();
+    return textOf(document);
+}
+
+std::string buildFreshStyleFile(std::string_view modelXml, std::span<const std::string> previousXml) {
+    const StyleDocument document(modelXml);
+    for (const auto& xml : previousXml) {
+        if (const auto previous = readIfPossible(xml)) {
+            carryOver(*previous, document);
+        }
+    }
+    return textOf(document);
+}
+
+bool looksTheSame(std::string_view xml, std::string_view otherXml) {
+    const auto styles = appearances(StyleDocument(xml));
+    const auto others = appearances(StyleDocument(otherXml));
+    return std::all_of(styles.begin(), styles.end(), [&others](const auto& entry) {
+        const auto other = others.find(entry.first);
+        return other == others.end() || other->second == entry.second;
+    });
 }
 
 Theme importStyleFile(std::string_view xml, std::string_view name) {
