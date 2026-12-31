@@ -990,6 +990,9 @@ void Ui::drawList(const Rect& area, WidgetId widget, std::span<const std::wstrin
         const float top = static_cast<float>(popupIndex_) * listItemHeight;
         popupScroll_ = std::clamp(popupScroll_, top + listItemHeight - view.h, top);
     };
+    if (std::exchange(popupLetterDrawn_, false)) {
+        popupTypedAt_ = time_; // drawing the fonts of the entries for the first time can take longer than the pause
+    }
     if (popupKey(VK_DOWN)) {
         popupIndex_ = std::min(count - 1, popupIndex_ + 1);
         reveal();
@@ -1006,6 +1009,7 @@ void Ui::drawList(const Rect& area, WidgetId widget, std::span<const std::wstrin
         }
         if (input_.letter != L' ' || !popupTyped_.empty()) { // the first space only opened the list
             popupTypedAt_ = time_;
+            popupLetterDrawn_ = true;
             popupTyped_ += static_cast<wchar_t>(std::towlower(input_.letter));
         }
         for (int i = 0; i < count && !popupTyped_.empty(); ++i) {

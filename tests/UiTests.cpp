@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cwctype>
 #include <random>
 #include <set>
 
@@ -251,6 +252,42 @@ TEST(what_a_screen_reader_uses_comes_into_view) {
     stage.window.pages().show(Page::Colors);
     stage.rest();
     CHECK(stage.window.ui().widgets().back().area.y == colorsBefore);
+}
+
+/// On a slow computer, drawing fonts for the first time takes longer than someone needs to type the next letter.
+TEST(letters_for_an_open_list_belong_together_however_long_it_takes_to_draw) {
+    BackBuffer buffer;
+    Canvas canvas;
+    Ui ui;
+    const std::vector<std::wstring> texts{L"Arial", L"Ebrima", L"Segoe Print", L"Segoe UI"};
+    int selected = 0;
+    double seconds = 1;
+    const auto frame = [&](const Ui::Input& input, double later) {
+        const HDC dc = buffer.prepare(nullptr, 600, 400);
+        CHECK(canvas.begin(dc, {0, 0, 600, 400}, 1.0f));
+        ui.begin(canvas, {600, 400}, UiColors::from({}), input, seconds += later);
+        (void)ui.listRow("list", L"List", L"", texts, selected);
+        (void)ui.end();
+        canvas.end();
+    };
+    const auto choose = [&](std::wstring_view letters, double drawing, double pause) {
+        ui.perform({.id = ui.id("list")});
+        frame({}, 0.1);
+        frame({}, 0.1);
+        for (const wchar_t letter : letters) {
+            frame({.key = static_cast<int>(std::towupper(letter))},
+                  pause); // the key comes before the letter it stands for
+            frame({.letter = letter}, 0.01);
+            frame({}, drawing);
+        }
+        frame({.key = VK_RETURN}, 0.1);
+        frame({}, 0.1);
+        return selected;
+    };
+    CHECK(choose(L"segoe u", 0.01, 0.1) == 3);
+    CHECK(choose(L"ebrima", 0.01, 0.1) == 1);
+    CHECK(choose(L"segoe u", 1.5, 0.1) == 3); // slow to draw, quick to type
+    CHECK(choose(L"se", 0.01, 2.0) == 1);     // after a pause, a letter starts anew
 }
 
 TEST(changes_show_without_moving_the_mouse) {

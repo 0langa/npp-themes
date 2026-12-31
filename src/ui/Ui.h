@@ -328,6 +328,7 @@ class Ui {
     int popupIndex_{};
     std::wstring popupTyped_;
     double popupTypedAt_{};
+    bool popupLetterDrawn_{}; // in the last frame
     std::optional<std::pair<WidgetId, int>> chosen_;
     std::optional<std::pair<WidgetId, Color>> picked_;
     Hsv pickerColor_{};
