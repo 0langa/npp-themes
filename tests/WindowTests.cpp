@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -70,17 +71,20 @@ struct OpenWindow {
     /// Lets the window work until nothing moves any more.
     void settle(std::chrono::milliseconds longest = std::chrono::seconds(5)) const {
         const auto limit = Clock::now() + longest;
-        auto quietSince = Clock::now();
-        while (Clock::now() < limit && Clock::now() - quietSince < std::chrono::milliseconds(80)) {
-            for (MSG message{}; ::PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE;) {
+        for (auto lastMessage = Clock::now(); Clock::now() < limit;) {
+            MSG message{};
+            if (::PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE) {
                 // As Notepad++ does it.
                 if (!::IsDialogMessageW(window.handle(), &message)) {
                     ::TranslateMessage(&message);
                     ::DispatchMessageW(&message);
                 }
-                quietSince = Clock::now();
+                lastMessage = Clock::now();
+            } else if (Clock::now() - lastMessage > std::chrono::milliseconds(80)) {
+                return; // the next frame would have been due long ago
+            } else {
+                ::MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
             }
-            ::MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
         }
     }
     void press(WPARAM key, int repeats = 0) const {
@@ -357,16 +361,20 @@ TEST(screen_readers_find_nothing_that_is_out_of_view) {
         stage.editor.needsRestart = true; // shows a bar below the page
         stage.window.refresh();
         stage.settle();
-        Reader reader(stage);
+        // A row lies half behind the bar, wherever the size of the screen puts the bar.
         const float edge = stage.height() - 40;
         const auto& all = stage.window.ui().widgets();
-        const auto behind = std::find_if(all.begin(), all.end(), [edge](const auto& widget) {
-            return widget.role == WidgetRole::Toggle && widget.area.y < edge + 10 && widget.area.bottom() > edge + 10;
+        const auto below = std::find_if(all.begin(), all.end(), [edge](const auto& widget) {
+            return widget.role == WidgetRole::Toggle && widget.area.y > edge;
         });
-        CHECK(behind != all.end());
-        if (behind != all.end()) {
-            CHECK(reader.nameAt({behind->area.x + 100, edge + 10}).empty());
+        if (below == all.end()) {
+            throw std::runtime_error("no row below the page");
         }
+        const WidgetInfo row = *below;
+        stage.scroll(edge + 5 - row.area.center().y);
+        Reader reader(stage);
+        CHECK(reader.nameAt({row.area.x + 100, edge - 5}) == row.name);
+        CHECK(reader.nameAt({row.area.x + 100, edge + 10}).empty());
         const auto font = reader.element(L"Font in dialogs");
         CHECK(Reader::is(font.Get(), UIA_IsOffscreenPropertyId));
         stage.focus(stage.id(L"Font in dialogs"));
