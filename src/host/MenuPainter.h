@@ -1,0 +1,63 @@
+#pragma once
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <windows.h>
+
+#include <oleacc.h>
+
+#include "core/Theme.h"
+#include "ui/Canvas.h"
+
+namespace nppthemes {
+
+/// Draws popup menus in the theme's colors. A menu is taken over while it is open and given back unchanged when it
+/// closes, so Notepad++ and other plugins never notice.
+class MenuPainter {
+  public:
+    /// No palette leaves menus to Windows.
+    void setPalette(const Palette* palette);
+    [[nodiscard]] bool active() const {
+        return palette_ != nullptr;
+    }
+
+    /// Handles the menu messages of a window that opens menus. Empty when the message is not about them.
+    [[nodiscard]] std::optional<LRESULT> handle(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
+
+    /// Colors the frame of a menu window that is about to appear.
+    void styleMenuWindow(HWND menuWindow) const;
+
+  private:
+    struct Item {
+        MSAAMENUINFO accessible{}; // has to come first: screen readers read the text from here
+        std::wstring text;
+        std::wstring label;
+        std::wstring shortcut;
+        bool separator{};
+        bool submenu{};
+        bool radio{};
+        HBITMAP picture{};
+        UINT originalType{};
+        ULONG_PTR originalData{};
+    };
+    using Items = std::vector<std::unique_ptr<Item>>;
+
+    void takeOver(HMENU menu);
+    void giveBack(HMENU menu);
+    [[nodiscard]] bool measure(HWND window, MEASUREITEMSTRUCT& request);
+    [[nodiscard]] bool draw(const DRAWITEMSTRUCT& request);
+    [[nodiscard]] bool owns(ULONG_PTR data) const;
+    [[nodiscard]] static std::optional<LRESULT> chooseByLetter(HMENU menu, wchar_t letter);
+
+    const Palette* palette_{};
+    std::unordered_map<HMENU, Items> open_;
+    HBRUSH background_{};
+    Canvas canvas_;
+    float scale_{1.0f};
+};
+
+} // namespace nppthemes
