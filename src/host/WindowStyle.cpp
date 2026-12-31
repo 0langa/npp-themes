@@ -151,8 +151,9 @@ void WindowStyle::stop() {
 void WindowStyle::apply(const Palette& palette, const FrameOptions& options) {
     palette_ = palette;
     options_ = options;
+    wanted_ = true;
     if (highContrast()) {
-        reset();
+        giveWay();
         return;
     }
     active_ = true;
@@ -181,6 +182,11 @@ void WindowStyle::apply(const Palette& palette, const FrameOptions& options) {
 }
 
 void WindowStyle::reset() {
+    wanted_ = false;
+    giveWay();
+}
+
+void WindowStyle::giveWay() {
     if (!active_) {
         return;
     }
@@ -460,8 +466,8 @@ LRESULT CALLBACK WindowStyle::mainProcedure(HWND window, UINT message, WPARAM wP
         }
         break;
     case WM_SYSCOLORCHANGE:
-        if (self.active_ && highContrast()) {
-            self.reset();
+        if (self.wanted_ && self.active_ == highContrast()) {
+            self.apply(self.palette_, self.options_);
         }
         break;
     default:

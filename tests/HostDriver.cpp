@@ -17,7 +17,12 @@
 //   screen <main|menu|themes|dialog> <file>    copies what is on the screen
 //   menubar                          writes the names in the menu bar to the log
 //   state                            writes colors, modes and window measures to the log
+//   click <name>                     clicks a widget of the theme window with the mouse
+//   type <text>                      types into whatever has the focus, letters and digits only
+//   chord <letter>                   presses Ctrl and a letter
+//   documents                        writes the number of open documents to the log
 //   resources                        writes the number of Windows objects and the memory in use to the log
+//   contrast <on|off>                turns the high contrast of Windows on or off, on GitHub's machines only
 //   options                          changes every option there and back and logs what did not work
 //   close <menu|themes|dialog>       closes a window
 //   exit                             closes Notepad++
@@ -287,6 +292,55 @@ void pressWidget(HWND window, std::wstring name) {
     pressing = false;
 }
 
+/// Where a widget of the theme window is, in its client area.
+std::atomic<LPARAM> clickAt = 0;
+void clickWidget(HWND window, std::wstring name) {
+    using Microsoft::WRL::ComPtr;
+    clickAt = 0;
+    if (SUCCEEDED(::CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+        {
+            ComPtr<IUIAutomation> automation;
+            ComPtr<IUIAutomationElement> root;
+            ComPtr<IUIAutomationElement> widget;
+            ComPtr<IUIAutomationCondition> condition;
+            VARIANT wanted{};
+            wanted.vt = VT_BSTR;
+            wanted.bstrVal = ::SysAllocString(name.c_str());
+            RECT area{};
+            if (SUCCEEDED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                             IID_PPV_ARGS(&automation))) &&
+                SUCCEEDED(automation->ElementFromHandle(window, &root)) &&
+                SUCCEEDED(automation->CreatePropertyCondition(UIA_NamePropertyId, wanted, &condition)) &&
+                SUCCEEDED(root->FindFirst(TreeScope_Descendants, condition.Get(), &widget)) && widget &&
+                SUCCEEDED(widget->get_CurrentBoundingRectangle(&area))) {
+                POINT point{(area.left + area.right) / 2, (area.top + area.bottom) / 2};
+                ::ScreenToClient(window, &point);
+                clickAt = MAKELPARAM(point.x, point.y);
+            }
+            ::SysFreeString(wanted.bstrVal);
+        }
+        ::CoUninitialize();
+    }
+    if (clickAt == 0) {
+        note("could not click " + toUtf8(name));
+    } else {
+        ::PostMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, clickAt);
+        ::PostMessageW(window, WM_LBUTTONUP, 0, clickAt);
+    }
+    pressing = false;
+}
+
+/// Key presses take the usual way through Notepad++'s message loop, where its shortcuts are looked up.
+void pressKey(char letter, bool control) {
+    std::array<BYTE, 256> keys{};
+    keys[VK_CONTROL] = keys[VK_LCONTROL] = control ? 0x80 : 0;
+    ::SetKeyboardState(keys.data());
+    const WPARAM key = static_cast<WPARAM>(::toupper(letter));
+    MSG message{::GetFocus(), WM_KEYDOWN, key, 1, 0, {}};
+    ::PostMessageW(message.hwnd, message.message, message.wParam, message.lParam);
+    ::PostMessageW(message.hwnd, WM_KEYUP, key, static_cast<LPARAM>(0xC0000001));
+}
+
 /// Every option has to accept another value and its old one.
 void tryOptions() {
     HostDialogs dialogs(host);
@@ -401,6 +455,9 @@ void step(const std::string& line) {
     } else if (action == "press") {
         pressing = true;
         std::thread(pressWidget, findWindow(L"NppThemesWindow"), fromUtf8(rest())).detach();
+    } else if (action == "click") {
+        pressing = true;
+        std::thread(clickWidget, findWindow(L"NppThemesWindow"), fromUtf8(rest())).detach();
     } else if (action == "menubar") {
         const HMENU menu = host.mainMenu();
         for (int i = 0; i < ::GetMenuItemCount(menu); ++i) {
@@ -426,6 +483,37 @@ void step(const std::string& line) {
         ::PostMessageW(findWindow(what == "themes" ? L"NppThemesWindow" : L"#32770"), WM_CLOSE, 0, 0);
     } else if (action == "state") {
         writeState();
+    } else if (action == "type") {
+        // One key for each step, so that the loop can handle it before the next one.
+        const auto text = rest();
+        if (!text.empty()) {
+            pressKey(text[0], false);
+            if (text.size() > 1) {
+                script.insert(script.begin() + static_cast<std::ptrdiff_t>(position), "type " + text.substr(1));
+            }
+        }
+    } else if (action == "chord") {
+        pressKey(rest()[0], true);
+        script.insert(script.begin() + static_cast<std::ptrdiff_t>(position), "release");
+    } else if (action == "release") {
+        std::array<BYTE, 256> keys{};
+        ::SetKeyboardState(keys.data());
+    } else if (action == "documents") {
+        wchar_t field[256]{};
+        ::GetWindowTextW(::GetFocus(), field, 256);
+        note("documents " + std::to_string(host.send(NPPM_GETNBOPENFILES, 0, ALL_OPEN_FILES)) +
+             " focus=" + toUtf8(field));
+    } else if (action == "contrast") {
+        if (::GetEnvironmentVariableW(L"GITHUB_ACTIONS", nullptr, 0) == 0) {
+            note("contrast not touched on this computer");
+            return;
+        }
+        HIGHCONTRASTW contrast{};
+        contrast.cbSize = sizeof(contrast);
+        ::SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0);
+        contrast.dwFlags = rest() == "on" ? contrast.dwFlags | HCF_HIGHCONTRASTON
+                                          : contrast.dwFlags & ~static_cast<DWORD>(HCF_HIGHCONTRASTON);
+        ::SystemParametersInfoW(SPI_SETHIGHCONTRAST, sizeof(contrast), &contrast, SPIF_SENDCHANGE);
     } else if (action == "resources") {
         PROCESS_MEMORY_COUNTERS_EX memory{};
         memory.cb = sizeof(memory);

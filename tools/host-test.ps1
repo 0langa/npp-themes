@@ -125,6 +125,8 @@ if ($second.Count -eq 2) {
 } else {
     $problems.Add("2-restart: $($second.Count) states instead of 2")
 }
+$typed = Get-Content -LiteralPath (Join-Path $work 'log-1-first-start.txt') -Encoding utf8 | Where-Object { $_ -match '^documents ' }
+Assert ($typed -eq 'documents 2 focus=caret') "Typing: $typed"
 $options = Get-Content -LiteralPath (Join-Path $work 'log-2-restart.txt') -Encoding utf8 | Where-Object { $_ -match '^options ' }
 Assert ($options -match 'failed=0$') "Options: $options"
 
@@ -134,6 +136,16 @@ if ($third.Count -eq 1) {
     Assert-Same $third[0] $first[0] 'Undone, after a restart'
 } else {
     $problems.Add("3-undone: $($third.Count) states instead of 1")
+}
+
+if ($env:GITHUB_ACTIONS) {
+    Write-Host 'High contrast'
+    $contrast = @(Invoke-Script '4-high-contrast')
+    if ($contrast.Count -eq 3) {
+        Assert (($contrast.menu -join '') -eq '010') "High contrast: the menu bar was $($contrast.menu -join ', ')"
+    } else {
+        $problems.Add("4-high-contrast: $($contrast.Count) states instead of 3")
+    }
 }
 
 if ($problems.Count -gt 0) {

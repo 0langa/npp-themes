@@ -67,6 +67,7 @@ class WindowStyle {
     void styleEditors(bool on);
     void drawEditorFrame(HWND editor) const;
     void setControlMode(bool light);
+    void giveWay();
     void setOpacity(int percent) const;
 
     const Host& host_;
@@ -80,6 +81,7 @@ class WindowStyle {
     HINSTANCE module_{};
     HWINEVENTHOOK shownHook_{};
     bool active_{};
+    bool wanted_{}; // stays set while a high contrast theme of Windows has precedence
     bool lightControls_{};
     bool controlModeUsed_{}; // Notepad++'s own styling is no longer all there is
 };

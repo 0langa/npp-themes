@@ -3,6 +3,16 @@ place 40 40 1300 820
 wait 1000
 state
 picture main 01-original.png
+# Typing in the theme window must not reach Notepad++'s shortcuts.
+click Search everything
+wait 400
+type caret
+wait 400
+chord n
+wait 400
+documents
+press Themes
+wait 300
 press Modern Dark
 wait 800
 state
