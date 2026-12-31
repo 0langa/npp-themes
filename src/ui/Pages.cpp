@@ -1,0 +1,1080 @@
+#include "ui/Pages.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <utility>
+
+#include "core/Files.h"
+
+namespace nppthemes {
+namespace {
+
+using Texts = std::span<const std::wstring_view>;
+
+constexpr float sidebarWidth = 216;
+constexpr float pagePadding = 28;
+constexpr float cardGap = 16;
+
+struct PageInfo {
+    std::string_view key;
+    std::wstring_view title;
+    wchar_t symbol;
+};
+constexpr std::array<PageInfo, static_cast<std::size_t>(Page::Count)> pageInfo{{
+    {"page.themes", L"Themes", symbol::gallery},
+    {"page.colors", L"Colors", symbol::palette},
+    {"page.editor", L"Text area", symbol::font},
+    {"page.window", L"Window", symbol::window},
+    {"page.toolbar", L"Toolbar and tabs", symbol::tabs},
+    {"page.automatic", L"Automatic", symbol::clock},
+    {"page.backup", L"Backup and about", symbol::info},
+}};
+
+[[nodiscard]] std::wstring shownName(const Theme& theme) {
+    std::wstring name = fromUtf8(theme.name);
+    if (theme.origin != Theme::Origin::NotepadPlusPlus) {
+        return name;
+    }
+    // Notepad++ names its themes after their files, such as "Deep Black" or "DarkModeDefault".
+    if (name == L"DarkModeDefault") {
+        return L"Notepad++ dark";
+    }
+    if (name == L"stylers.model" || name == L"stylers") {
+        return L"Notepad++ light";
+    }
+    return name;
+}
+
+[[nodiscard]] std::wstring originText(const Theme& theme) {
+    switch (theme.origin) {
+    case Theme::Origin::User:
+        return L"Your own";
+    case Theme::Origin::NotepadPlusPlus:
+        return L"Installed with Notepad++";
+    case Theme::Origin::BuiltIn:
+        break;
+    }
+    return theme.author.empty() ? L"" : L"by " + fromUtf8(theme.author);
+}
+
+} // namespace
+
+void Pages::draw(Ui& ui, Size size) {
+    auto& canvas = ui.canvas();
+    const auto& colors = ui.colors();
+    canvas.fill({0, 0, size.w, size.h}, colors.background);
+    const Rect side{0, 0, sidebarWidth, size.h};
+    canvas.fill(side, colors.sidebar);
+    canvas.fill({sidebarWidth - 1, 0, 1, size.h}, colors.border);
+    sidebar(ui, side);
+
+    Rect content{sidebarWidth, 0, size.w - sidebarWidth, size.h};
+    const bool restart = controller_.backend().restartNeeded();
+    if (restart) {
+        const Rect bar{content.x, content.bottom() - 40, content.w, 40};
+        content.h -= 40;
+        canvas.fill(bar, mix(colors.background, colors.accent, 0.18));
+        canvas.icon(symbol::info, {bar.x + 20, bar.y, 20, bar.h}, 14, colors.text);
+        canvas.text(L"Some of your changes appear the next time Notepad++ starts.",
+                    {bar.x + 50, bar.y, bar.w - 60, bar.h}, {.size = 13}, colors.text);
+    }
+
+    ui.setSearch(search_);
+    const std::string scrollKey = "scroll." + std::to_string(search_.empty() ? static_cast<int>(page_) : 99);
+    ui.beginScroll(ui.id(scrollKey), content, pagePadding);
+    if (!search_.empty()) {
+        results(ui);
+    } else {
+        switch (page_) {
+        case Page::Themes:
+            themesPage(ui);
+            break;
+        case Page::Colors:
+            colorsPage(ui);
+            break;
+        case Page::Editor:
+            editorPage(ui);
+            break;
+        case Page::Window:
+            windowPage(ui);
+            break;
+        case Page::Toolbar:
+            toolbarPage(ui);
+            break;
+        case Page::Automatic:
+            automaticPage(ui);
+            break;
+        case Page::Backup:
+        case Page::Count:
+            backupPage(ui);
+            break;
+        }
+    }
+    ui.endScroll();
+    ui.setSearch({});
+    themeMenu(ui);
+
+    if (auto message = controller_.takeMessage()) {
+        message_ = std::move(message);
+        messageSince_ = time_;
+    }
+    if (message_) {
+        const double age = time_ - messageSince_;
+        const double shown = message_->problem ? 8.0 : 4.0;
+        if (age > shown) {
+            message_.reset();
+        } else {
+            const TextLook look{.size = 13, .weight = Weight::Medium};
+            const float width = std::min(canvas.measure(message_->text, look).w + 56, content.w - 40);
+            const Rect toast{content.center().x - width / 2, content.bottom() - 60, width, 40};
+            const auto alpha = static_cast<float>(std::clamp(std::min(age * 6, (shown - age) * 3), 0.0, 1.0));
+            const Color fill = mix(colors.background, colors.text, 0.92);
+            if (alpha >= 1) {
+                canvas.shadow(toast, 20);
+            }
+            canvas.fillRounded(toast, 20, fill, alpha);
+            canvas.icon(message_->problem ? symbol::warning : symbol::check, {toast.x + 14, toast.y, 20, toast.h}, 14,
+                        message_->problem ? ensureContrast(colors.danger, fill, 4)
+                                          : ensureContrast(colors.accent, fill, 4),
+                        alpha);
+            canvas.text(message_->text, {toast.x + 40, toast.y, toast.w - 52, toast.h}, look, colors.background, alpha);
+            (void)ui.animate(ui.id("toast"), 1);
+        }
+    }
+}
+
+// ---- Sidebar -------------------------------------------------------------------------------------------------------
+
+void Pages::sidebar(Ui& ui, const Rect& area) {
+    auto& canvas = ui.canvas();
+    const auto& colors = ui.colors();
+    const Rect field{area.x + 14, area.y + 18, area.w - 28, 34};
+    if (ui.textField("search", field, L"Search everything", search_, true, symbol::search)) {
+        // Results appear while typing.
+    }
+    if (!search_.empty() && !(ui.textEdit() && ui.textEdit()->id == ui.id("search")) &&
+        ui.iconButton("search.clear", field.rightPart(34), symbol::cancel, L"Clear the search")) {
+        search_.clear();
+    }
+    float y = field.bottom() + 16;
+    for (std::size_t i = 0; i < pageInfo.size(); ++i) {
+        const auto& entry = pageInfo[i];
+        const bool selected = search_.empty() && page_ == static_cast<Page>(i);
+        if (ui.navigation(entry.key, {area.x + 10, y, area.w - 20, 38}, entry.title, entry.symbol, selected)) {
+            page_ = static_cast<Page>(i);
+            search_.clear();
+            ui.cancelText();
+        }
+        y += 42;
+    }
+
+    // What is in use, always in view, with the quickest switches.
+    const Theme* active = controller_.active();
+    const Rect box{area.x + 12, area.bottom() - 92, area.w - 24, 80};
+    if (box.y < y) {
+        return;
+    }
+    canvas.fillRounded(box, 8, mix(colors.sidebar, colors.text, 0.06));
+    const Color ink = ensureContrast(colors.text, colors.sidebar, 7);
+    canvas.text(active != nullptr ? shownName(*active) : L"Notepad++\u2019s own look",
+                {box.x + 14, box.y + 10, box.w - 24, 20}, {.size = 13, .weight = Weight::Semibold}, ink);
+    const bool dark = controller_.palette().dark;
+    const Rect row{box.x + 8, box.y + 38, box.w - 16, 32};
+    const float part = (row.w - 16) / 3;
+    if (ui.iconButton("quick.previous", {row.x, row.y, part, row.h}, L'\uE76B', L"Previous theme")) {
+        controller_.useNeighbor(-1);
+    }
+    if (ui.iconButton("quick.brightness", {row.x + part + 8, row.y, part, row.h}, dark ? symbol::sun : symbol::moon,
+                      dark ? L"Switch to the light theme" : L"Switch to the dark theme")) {
+        controller_.switchBrightness();
+    }
+    if (ui.iconButton("quick.next", {row.x + 2 * part + 16, row.y, part, row.h}, symbol::chevronRight, L"Next theme")) {
+        controller_.useNeighbor(1);
+    }
+}
+
+// ---- Themes --------------------------------------------------------------------------------------------------------
+
+void Pages::themesPage(Ui& ui) {
+    controller_.loadNotepadThemes();
+    const Rect top = ui.column();
+    ui.heading(L"Themes");
+    const Rect tools{top.x, top.y, top.w, 34};
+    if (ui.button("themes.import", tools.rightPart(108), L"Import\u2026", ButtonLook::Normal, symbol::import)) {
+        request_ = Request{Request::Kind::ImportTheme, {}, {}};
+    }
+    if (ui.button("themes.random", {tools.right() - 108 - 8 - 124, tools.y, 124, tools.h}, L"Surprise me",
+                  ButtonLook::Normal, L'\uE8B1')) {
+        controller_.useRandom();
+    }
+    if (!controller_.settings().welcomed) {
+        ui.paragraph(L"Pick a theme and the whole window follows at once, menus, tabs and dialogs included. You can go "
+                     L"back to Notepad++\u2019s own look at any time.");
+    }
+
+    constexpr std::array<std::wstring_view, 6> filters{L"All",       L"Dark",   L"Light",
+                                                       L"Favorites", L"My own", L"Notepad++"};
+    const Rect row = ui.take(34, 16);
+    ui.segments("themes.filter", row.leftPart(ui.segmentsWidth(filters)), filters, filter_);
+
+    std::vector<const Theme*> shown;
+    for (const auto& theme : controller_.library().themes()) {
+        const bool fits = filter_ == 0   ? theme.origin != Theme::Origin::NotepadPlusPlus
+                          : filter_ == 1 ? theme.dark && theme.origin != Theme::Origin::NotepadPlusPlus
+                          : filter_ == 2 ? !theme.dark && theme.origin != Theme::Origin::NotepadPlusPlus
+                          : filter_ == 3 ? controller_.isFavorite(theme.id)
+                          : filter_ == 4 ? theme.origin == Theme::Origin::User
+                                         : theme.origin == Theme::Origin::NotepadPlusPlus;
+        if (fits) {
+            shown.push_back(&theme);
+        }
+    }
+    if (shown.empty()) {
+        ui.space(24);
+        ui.paragraph(filter_ == 3 ? L"No favorites yet. Point at a theme and click its star."
+                                  : L"No themes of your own yet. Change a color on the Colors page, or import a theme "
+                                    L"for Visual Studio Code or Notepad++.");
+        return;
+    }
+    themeGrid(ui, shown, filter_ == 0 || filter_ == 5);
+}
+
+void Pages::themeGrid(Ui& ui, const std::vector<const Theme*>& themes, bool withOriginal) {
+    const float width = ui.column().w;
+    const int columns = std::max(2, static_cast<int>((width + cardGap) / (184 + cardGap)));
+    const float cardWidth = (width - cardGap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+    const float cardHeight = cardWidth * 0.56f + 52;
+    const int count = static_cast<int>(themes.size()) + (withOriginal ? 1 : 0);
+    Rect row{};
+    // Drawing may change the list of themes, so the pointers are not used after a click.
+    const auto before = controller_.settings().theme;
+    for (int i = 0; i < count; ++i) {
+        if (i % columns == 0) {
+            row = ui.take(cardHeight, cardGap);
+        }
+        const Rect card{row.x + static_cast<float>(i % columns) * (cardWidth + cardGap), row.y, cardWidth, cardHeight};
+        if (withOriginal && i == 0) {
+            originalCard(ui, card);
+        } else {
+            themeCard(ui, card, *themes[static_cast<std::size_t>(i - (withOriginal ? 1 : 0))]);
+        }
+        if (controller_.settings().theme != before) {
+            (void)ui.animate(ui.id("refresh"), static_cast<float>(i));
+        }
+    }
+}
+
+void Pages::originalCard(Ui& ui, const Rect& area) {
+    const auto state = ui.contact("theme.original", area, WidgetRole::Card, L"Notepad++\u2019s own look",
+                                  controller_.active() == nullptr);
+    if (ui.visible(area)) {
+        auto& canvas = ui.canvas();
+        const auto& colors = ui.colors();
+        const bool active = controller_.active() == nullptr;
+        canvas.fillRounded(area, 8, mix(colors.surface, colors.surfaceHover, state.hover));
+        const Rect picture{area.x + 6, area.y + 6, area.w - 12, area.h - 52};
+        canvas.fillRounded(picture, 6, mix(colors.background, colors.text, 0.08));
+        canvas.icon(symbol::undo, picture, 26, colors.muted);
+        canvas.outline(area, 8, active ? colors.accent : colors.border, active ? 2.0f : 1.0f);
+        canvas.text(L"Notepad++\u2019s own look", {area.x + 14, picture.bottom() + 6, area.w - 28, 20},
+                    {.size = 13.5f, .weight = Weight::Semibold}, colors.text);
+        canvas.text(L"As it was before", {area.x + 14, picture.bottom() + 25, area.w - 28, 16}, {.size = 11.5f},
+                    colors.muted);
+    }
+    if (state.clicked && controller_.active() != nullptr) {
+        controller_.useOriginal(false);
+    }
+}
+
+void Pages::themeCard(Ui& ui, const Rect& area, const Theme& theme) {
+    const std::string id = theme.id;
+    const bool active = controller_.settings().theme == id;
+    const bool favorite = controller_.isFavorite(id);
+    const std::wstring name = shownName(theme);
+    const Rect picture{area.x + 6, area.y + 6, area.w - 12, area.h - 52};
+    const Rect label{area.x + 14, picture.bottom() + 6, area.w - 28, 40};
+    // The small buttons come first, so that a click on them is not a click on the card.
+    const Rect moreArea{area.right() - 38, label.y + 2, 30, 30};
+    const Rect starArea{area.right() - 68, label.y + 2, 30, 30};
+    const auto star = ui.contact("star." + id, starArea, WidgetRole::Toggle,
+                                 (favorite ? L"Remove from favorites: " : L"Add to favorites: ") + name, favorite);
+    const auto more = ui.contact("more." + id, moreArea, WidgetRole::Button, L"More for " + name);
+    const auto card = ui.contact("theme." + id, area, WidgetRole::Card, name, active);
+
+    if (ui.visible(area)) {
+        auto& canvas = ui.canvas();
+        const auto& colors = ui.colors();
+        canvas.fillRounded(area, 8, mix(colors.surface, colors.surfaceHover, card.hover));
+        const auto& frame = controller_.settings().frame;
+        drawWindowPreview(canvas, picture, controller_.paletteOf(theme), {.titleBar = frame.titleBar});
+        canvas.outline(area, 8, active ? colors.accent : mix(colors.border, colors.muted, card.hover),
+                       active ? 2.0f : 1.0f);
+        const bool tools = card.hovered || star.hovered || more.hovered || star.focused || more.focused || favorite;
+        const float textWidth = label.w - (tools ? 58.0f : 0.0f);
+        canvas.text(name, {label.x, label.y, textWidth, 20}, {.size = 13.5f, .weight = Weight::Semibold}, colors.text);
+        canvas.text(originText(theme), {label.x, label.y + 19, textWidth, 16}, {.size = 11.5f}, colors.muted);
+        if (tools) {
+            for (const auto& [state, place] : {std::pair{star, starArea}, std::pair{more, moreArea}}) {
+                if (state.hover > 0) {
+                    canvas.fillRounded(place, 5, mix(colors.surfaceHover, colors.text, 0.12), state.hover);
+                }
+            }
+            canvas.icon(favorite ? symbol::starFilled : symbol::star, starArea, 14,
+                        favorite ? colors.accent : colors.muted);
+            if (card.hovered || star.hovered || more.hovered || more.focused) {
+                canvas.icon(symbol::more, moreArea, 14, colors.muted);
+            }
+        }
+        if (active) {
+            const Point badge{picture.right() - 12, picture.y + 12};
+            canvas.fillCircle(badge, 10, colors.accent);
+            canvas.icon(symbol::check, {badge.x - 10, badge.y - 10, 20, 20}, 11, colors.onAccent);
+        }
+    }
+    if (star.clicked) {
+        controller_.toggleFavorite(id);
+    } else if (more.clicked) {
+        menuTheme_ = id;
+        std::vector<std::wstring> entries{L"Use during the day", L"Use at night", L"Make my own copy", L"Export\u2026"};
+        if (theme.origin == Theme::Origin::User) {
+            entries.emplace_back(L"Delete");
+        }
+        ui.openMenu("theme.menu", {moreArea.right(), moreArea.bottom()}, std::move(entries));
+    } else if (card.clicked) {
+        controller_.use(id);
+        if (!controller_.settings().welcomed) {
+            controller_.change([](Settings& settings) { settings.welcomed = true; });
+        }
+    }
+}
+
+void Pages::themeMenu(Ui& ui) {
+    const auto choice = ui.menuResult("theme.menu");
+    if (!choice) {
+        return;
+    }
+    const std::string id = menuTheme_;
+    switch (*choice) {
+    case 0:
+    case 1:
+        controller_.change([&](Settings& settings) {
+            (*choice == 0 ? settings.automation.lightTheme : settings.automation.darkTheme) = id;
+        });
+        controller_.say(controller_.settings().automation.mode == Automation::Mode::Off
+                            ? L"Noted. Turn on switching on the Automatic page."
+                            : L"Noted.");
+        break;
+    case 2:
+        controller_.duplicate(id);
+        page_ = Page::Colors;
+        break;
+    case 3:
+        request_ = Request{Request::Kind::ExportTheme, id, {}};
+        break;
+    case 4:
+        controller_.remove(id);
+        break;
+    default:
+        break;
+    }
+}
+
+// ---- Colors --------------------------------------------------------------------------------------------------------
+
+std::vector<Color> Pages::suggestions() const {
+    const Palette& palette = controller_.palette();
+    std::vector<Color> colors;
+    const auto add = [&colors](Color color) {
+        const bool known = std::any_of(colors.begin(), colors.end(), [color](Color other) {
+            return std::abs(color.r - other.r) + std::abs(color.g - other.g) + std::abs(color.b - other.b) < 12;
+        });
+        if (!known && colors.size() < 20) {
+            colors.push_back(color);
+        }
+    };
+    for (const Slot slot : {Slot::Accent, Slot::Background, Slot::Window, Slot::Foreground}) {
+        add(palette[slot]);
+    }
+    for (const auto& style : palette.syntax) {
+        add(style.color);
+    }
+    return colors;
+}
+
+void Pages::colorsPage(Ui& ui) {
+    const Rect top = ui.column();
+    ui.heading(L"Colors");
+    const Rect tools{top.x, top.y, top.w, 34};
+    if (ui.button("colors.redo", tools.rightPart(84), L"Redo", ButtonLook::Quiet, 0, controller_.canRedo())) {
+        controller_.redo();
+    }
+    if (ui.button("colors.undo", {tools.right() - 84 - 4 - 92, tools.y, 92, tools.h}, L"Undo", ButtonLook::Quiet,
+                  symbol::undo, controller_.canUndo())) {
+        controller_.undo();
+    }
+    colorHeader(ui);
+
+    const Palette& palette = controller_.palette();
+    if (const auto issues = checkContrast(palette); !issues.empty()) {
+        std::wstring names;
+        for (std::size_t i = 0; i < issues.size() && i < 4; ++i) {
+            names += (i == 0 ? L"" : L", ") + std::wstring(issues[i].label);
+        }
+        if (issues.size() > 4) {
+            names += L" and " + std::to_wstring(issues.size() - 4) + L" more";
+        }
+        const std::wstring title = issues.size() == 1 ? L"One color is hard to read"
+                                                      : std::to_wstring(issues.size()) + L" colors are hard to read";
+        if (ui.buttonRow("colors.readable", title, names, L"Make them readable")) {
+            controller_.edit("readable", [](Theme& theme) { theme = makeReadable(theme); });
+        }
+        ui.space(8);
+    }
+
+    constexpr std::array<std::wstring_view, 3> sources{L"From the theme", L"From Windows", L"My own"};
+    auto accent = static_cast<int>(controller_.settings().accent.source);
+    if (ui.segmentRow("accent.source", L"Accent color", L"For all themes: caret, active tab and highlights", sources,
+                      accent)) {
+        controller_.change(
+            [accent](Settings& settings) { settings.accent.source = static_cast<AccentChoice::Source>(accent); });
+    }
+    if (controller_.settings().accent.source == AccentChoice::Source::Own) {
+        Color own = controller_.settings().accent.own;
+        const Rect row = ui.take(44, 8);
+        if (ui.colorCell("accent.own", row.leftPart(320), L"My accent color", L"", own, suggestions())) {
+            controller_.change([own](Settings& settings) { settings.accent.own = own; });
+        }
+    }
+
+    colorGroup(ui, ColorGroup::Main, L"Main colors");
+    syntaxGroup(ui);
+    colorGroup(ui, ColorGroup::Window, L"Window");
+    colorGroup(ui, ColorGroup::Editor, L"Text area");
+    colorGroup(ui, ColorGroup::Marks, L"Marks and tabs");
+}
+
+void Pages::colorHeader(Ui& ui) {
+    auto& canvas = ui.canvas();
+    const auto& colors = ui.colors();
+    const Theme* theme = controller_.active();
+    const bool own = theme != nullptr && theme->origin == Theme::Origin::User;
+    const Rect area = ui.take(296, 16);
+    const float left = std::max(320.0f, area.w * 0.56f);
+    const Rect picture = area.leftPart(left);
+    drawCodePreview(canvas, {picture.x, picture.y, picture.w, picture.h - 40}, controller_.palette(),
+                    static_cast<Sample>(sample_), fromUtf8(controller_.settings().text.fontFamily));
+    canvas.outline({picture.x, picture.y, picture.w, picture.h - 40}, 8, colors.border);
+    constexpr std::array<std::wstring_view, 4> samples{L"C++", L"Python", L"HTML", L"JSON"};
+    const Rect choice{picture.x, picture.bottom() - 32, std::min(picture.w, ui.segmentsWidth(samples)), 32};
+    ui.segments("colors.sample", choice, samples, sample_);
+
+    const Rect side{picture.right() + 20, area.y, area.right() - picture.right() - 20, area.h};
+    float y = side.y;
+    if (own) {
+        std::wstring name = fromUtf8(theme->name);
+        if (ui.textField("colors.name", {side.x, y, side.w, 34}, L"Name", name, false) && !name.empty()) {
+            controller_.rename(toUtf8(name));
+        }
+        y += 40;
+        canvas.text(L"Your own theme. Changes are saved as you make them.", {side.x, y, side.w, 34},
+                    {.size = 12, .wrap = true}, colors.muted);
+        y += 38;
+    } else {
+        canvas.text(theme != nullptr ? shownName(*theme) : L"Notepad++\u2019s own look", {side.x, y, side.w, 26},
+                    {.size = 17, .weight = Weight::Semibold}, colors.text);
+        y += 28;
+        std::wstring about = theme != nullptr ? originText(*theme) : L"";
+        about += about.empty() ? L"" : L". ";
+        about += L"The first change makes your own copy, the original stays as it is.";
+        canvas.text(about, {side.x, y, side.w, 52}, {.size = 12, .wrap = true}, colors.muted);
+        y += 52;
+    }
+
+    Tuning tuning = controller_.tuning();
+    bool changed = false;
+    const Rect before = ui.column();
+    const auto slider = [&](std::string_view key, std::wstring_view label, int& value) {
+        // Smaller than the sliders in rows: label, track and value on one line.
+        const Rect row{side.x, y, side.w, 34};
+        changed = ui.miniSlider(key, row, label, value, -100, 100) || changed;
+        y += 36;
+    };
+    slider("tune.contrast", L"Contrast", tuning.contrast);
+    slider("tune.saturation", L"Colorfulness", tuning.saturation);
+    slider("tune.brightness", L"Brightness", tuning.brightness);
+    slider("tune.warmth", L"Warmth", tuning.warmth);
+    ui.setColumn(before);
+    if (changed) {
+        controller_.setTuning(tuning);
+    }
+}
+
+void Pages::colorGroup(Ui& ui, ColorGroup group, std::wstring_view title) {
+    std::vector<Slot> slots;
+    for (std::size_t i = 0; i < slotCount; ++i) {
+        const auto slot = static_cast<Slot>(i);
+        const auto& entry = info(slot);
+        if (entry.group == group && ui.matches(entry.label, entry.hint)) {
+            slots.push_back(slot);
+        }
+    }
+    if (slots.empty()) {
+        return;
+    }
+    ui.title(title);
+    const Theme* theme = controller_.active();
+    const int columns = ui.column().w > 760 ? 3 : 2;
+    const float width = (ui.column().w - 8 * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+    const auto offered = suggestions();
+    Rect row{};
+    for (std::size_t i = 0; i < slots.size(); ++i) {
+        const int column = static_cast<int>(i) % columns;
+        if (column == 0) {
+            row = ui.take(48, 8);
+        }
+        const Slot slot = slots[i];
+        const auto& entry = info(slot);
+        const Rect cell{row.x + static_cast<float>(column) * (width + 8), row.y, width, row.h};
+        const std::string key = "color." + std::string(entry.id);
+        const bool own = theme != nullptr && theme->origin == Theme::Origin::User && (*theme)[slot].has_value() &&
+                         slot != Slot::Background && slot != Slot::Foreground;
+        Ui::Contact reset{};
+        if (own) {
+            reset = ui.cellReset(key + ".reset", cell, L"Choose automatically: " + std::wstring(entry.label));
+        }
+        Color color = controller_.palette()[slot];
+        if (ui.colorCell(key, cell, entry.label, entry.hint, color, offered)) {
+            controller_.edit(key, [slot, color](Theme& edited) { edited[slot] = color; });
+        }
+        if (own) {
+            ui.drawCellReset(cell, reset);
+        }
+        if (reset.clicked) {
+            controller_.edit(key + ".reset", [slot](Theme& edited) { edited[slot].reset(); });
+        }
+    }
+}
+
+void Pages::syntaxGroup(Ui& ui) {
+    std::vector<Role> roles;
+    for (std::size_t i = 0; i < roleCount; ++i) {
+        const auto role = static_cast<Role>(i);
+        if (ui.matches(info(role).label, info(role).hint)) {
+            roles.push_back(role);
+        }
+    }
+    if (roles.empty()) {
+        return;
+    }
+    ui.title(L"Code");
+    const int columns = 2;
+    const float width = (ui.column().w - 8) / 2;
+    const auto offered = suggestions();
+    Rect row{};
+    for (std::size_t i = 0; i < roles.size(); ++i) {
+        const int column = static_cast<int>(i) % columns;
+        if (column == 0) {
+            row = ui.take(48, 8);
+        }
+        const Role role = roles[i];
+        const auto& entry = info(role);
+        const Rect cell{row.x + static_cast<float>(column) * (width + 8), row.y, width, row.h};
+        const std::string key = "syntax." + std::string(entry.id);
+        const auto style = controller_.palette()[role];
+        Color color = style.color;
+        if (ui.colorCell(key, cell.leftPart(width - 100), entry.label, entry.hint, color, offered)) {
+            controller_.edit(key, [role, color](Theme& edited) { edited[role].color = color; });
+        }
+        const std::array<std::tuple<const char*, const wchar_t*, bool, bool TextStyle::*, TextLook>, 3> flags{{
+            {".bold", L"B", style.bold, &TextStyle::bold, {.size = 13, .weight = Weight::Bold, .align = Align::Center}},
+            {".italic", L"I", style.italic, &TextStyle::italic, {.size = 13, .align = Align::Center, .italic = true}},
+            {".underline",
+             L"U",
+             style.underline,
+             &TextStyle::underline,
+             {.size = 13, .align = Align::Center, .underline = true}},
+        }};
+        float x = cell.right() - 94;
+        for (const auto& [suffix, letter, on, member, look] : flags) {
+            const Rect place{x, cell.center().y - 15, 30, 30};
+            x += 32;
+            constexpr std::array<std::wstring_view, 3> words{L"Bold", L"Italic", L"Underlined"};
+            const std::wstring name = std::wstring(entry.label) + L": " +
+                                      std::wstring(words[letter[0] == L'B'   ? 0u
+                                                         : letter[0] == L'I' ? 1u
+                                                                             : 2u]);
+            if (ui.letterToggle(key + suffix, place, letter, look, name, on)) {
+                const auto flag = member;
+                const bool wanted = !on;
+                controller_.edit(key + suffix, [role, flag, wanted](Theme& edited) { edited[role].*flag = wanted; });
+            }
+        }
+    }
+}
+
+// ---- Options of Notepad++ ------------------------------------------------------------------------------------------
+
+void Pages::nativeRow(Ui& ui, const NativeOption& option) {
+    auto& backend = controller_.backend();
+    const std::string key(option.id);
+    std::wstring hint(option.hint);
+    if (option.needsRestart) {
+        hint += hint.empty() ? L"After a restart" : L" (after a restart)";
+    }
+    if (option.kind == NativeOption::Kind::Text) {
+        auto text = backend.optionText(option);
+        if (text && ui.textRow(key, option.label, hint, *text)) {
+            controller_.setOptionText(option, *text);
+        }
+        return;
+    }
+    const auto value = backend.option(option);
+    if (!value) {
+        return; // this version of Notepad++ does not have it
+    }
+    int wanted = *value;
+    bool changed = false;
+    switch (option.kind) {
+    case NativeOption::Kind::Toggle: {
+        bool on = wanted != 0;
+        changed = ui.toggleRow(key, option.label, hint, on);
+        wanted = on ? 1 : 0;
+        break;
+    }
+    case NativeOption::Kind::Choice:
+        if (option.choices.size() <= 3) {
+            std::vector<std::wstring_view> texts;
+            for (const auto& choice : option.choices) {
+                texts.push_back(choice.label);
+            }
+            changed = ui.segmentRow(key, option.label, hint, texts, wanted);
+            break;
+        }
+        [[fallthrough]];
+    case NativeOption::Kind::List: {
+        std::vector<std::wstring> texts;
+        for (const auto& choice : option.choices) {
+            texts.emplace_back(choice.label);
+        }
+        changed = ui.listRow(key, option.label, hint, texts, wanted);
+        break;
+    }
+    case NativeOption::Kind::Number:
+        changed =
+            ui.sliderRow(key, option.label, hint, wanted, option.minimum, option.maximum, option.step, option.unit);
+        break;
+    case NativeOption::Kind::Text:
+        break;
+    }
+    if (changed) {
+        controller_.setOption(option, wanted);
+    }
+}
+
+void Pages::nativeRow(Ui& ui, std::string_view id) {
+    if (const auto* option = findNativeOption(id)) {
+        nativeRow(ui, *option);
+    }
+}
+
+void Pages::nativeRows(Ui& ui, NativeOption::Group group) {
+    for (const auto& option : nativeOptions()) {
+        if (option.group == group) {
+            nativeRow(ui, option);
+        }
+    }
+}
+
+// ---- Text area -----------------------------------------------------------------------------------------------------
+
+const std::vector<std::wstring>& Pages::fonts() {
+    if (fonts_.empty()) {
+        fonts_ = Canvas::fontFamilies();
+        fonts_.insert(fonts_.begin(), L"As set in Notepad++");
+    }
+    return fonts_;
+}
+
+void Pages::fontRows(Ui& ui) {
+    const auto& text = controller_.settings().text;
+    const auto& families = fonts();
+    const auto found = std::find(families.begin(), families.end(), fromUtf8(text.fontFamily));
+    int index = text.fontFamily.empty() || found == families.end() ? 0 : static_cast<int>(found - families.begin());
+    if (ui.listRow("font.family", L"Font", L"Fixed-width fonts come first", families, index, true)) {
+        const std::string family = index == 0 ? "" : toUtf8(families[static_cast<std::size_t>(index)]);
+        controller_.change([&family](Settings& settings) { settings.text.fontFamily = family; });
+    }
+    static const std::vector<std::wstring> sizes = [] {
+        std::vector<std::wstring> list{L"As set in Notepad++"};
+        for (int size = 6; size <= 32; ++size) {
+            list.push_back(std::to_wstring(size) + L" pt");
+        }
+        return list;
+    }();
+    int size = text.fontSize == 0 ? 0 : std::clamp(text.fontSize - 5, 1, static_cast<int>(sizes.size()) - 1);
+    if (ui.listRow("font.size", L"Size", L"Zooming with Ctrl and the mouse wheel comes on top", sizes, size)) {
+        controller_.change([size](Settings& settings) { settings.text.fontSize = size == 0 ? 0 : size + 5; });
+    }
+    int spacing = controller_.settings().lineSpacing;
+    if (ui.sliderRow("font.spacing", L"Extra space between lines", L"", spacing, 0, 20, 1, L"px")) {
+        controller_.change([spacing](Settings& settings) { settings.lineSpacing = spacing; });
+    }
+    constexpr std::array<std::wstring_view, 3> choices{L"As in the theme", L"Always", L"Never"};
+    auto bold = static_cast<int>(text.boldKeywords);
+    if (ui.segmentRow("font.bold", L"Bold keywords", L"", choices, bold)) {
+        controller_.change(
+            [bold](Settings& settings) { settings.text.boldKeywords = static_cast<TextOptions::Choice>(bold); });
+    }
+    auto italic = static_cast<int>(text.italicComments);
+    if (ui.segmentRow("font.italic", L"Italic comments", L"", choices, italic)) {
+        controller_.change(
+            [italic](Settings& settings) { settings.text.italicComments = static_cast<TextOptions::Choice>(italic); });
+    }
+    bool adapt = controller_.settings().adaptOwnLanguages;
+    if (ui.toggleRow("font.adapt", L"Fit the colors of your own languages",
+                     L"User-defined languages have fixed colors that often clash with a theme", adapt)) {
+        controller_.change([adapt](Settings& settings) { settings.adaptOwnLanguages = adapt; });
+    }
+}
+
+void Pages::editorPage(Ui& ui) {
+    ui.heading(L"Text area");
+    ui.section(L"Font");
+    fontRows(ui);
+    ui.section(L"Caret and current line");
+    nativeRows(ui, NativeOption::Group::Caret);
+    nativeRows(ui, NativeOption::Group::CurrentLine);
+    ui.section(L"Margins");
+    nativeRows(ui, NativeOption::Group::Margins);
+    ui.section(L"Marks");
+    nativeRows(ui, NativeOption::Group::Marks);
+    ui.section(L"Text");
+    nativeRows(ui, NativeOption::Group::Text);
+}
+
+// ---- Window --------------------------------------------------------------------------------------------------------
+
+void Pages::layoutCards(Ui& ui) {
+    std::vector<const Layout*> layouts;
+    for (const auto& layout : Controller::layoutPresets()) {
+        layouts.push_back(&layout);
+    }
+    const std::size_t presets = layouts.size();
+    const auto own = controller_.settings().layouts;
+    for (const auto& layout : own) {
+        layouts.push_back(&layout);
+    }
+    const auto count = static_cast<int>(layouts.size());
+    const int columns = std::clamp(static_cast<int>((ui.column().w + 12) / 160), 3, 5);
+    const float width = (ui.column().w - 12 * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+    Rect row{};
+    for (int i = 0; i < count; ++i) {
+        if (i % columns == 0) {
+            row = ui.take(width * 0.56f + 36, 12);
+        }
+        const Layout& layout = *layouts[static_cast<std::size_t>(i)];
+        const Rect card{row.x + static_cast<float>(i % columns) * (width + 12), row.y, width, row.h};
+        const bool mine = static_cast<std::size_t>(i) >= presets;
+        const std::string key = (mine ? "layout.own." : "layout.") + layout.name;
+        const std::wstring name = fromUtf8(layout.name);
+        Ui::Contact remove{};
+        const Rect removeArea{card.right() - 32, card.bottom() - 32, 28, 28};
+        if (mine) {
+            remove = ui.contact(key + ".remove", removeArea, WidgetRole::Button, L"Delete the layout " + name);
+        }
+        const auto state = ui.contact(key, card, WidgetRole::Card, L"Layout " + name);
+        if (ui.visible(card)) {
+            auto& canvas = ui.canvas();
+            const auto& colors = ui.colors();
+            const auto shows = [&layout](const char* id, bool standard) {
+                const auto found = layout.options.find(id);
+                return found == layout.options.end() ? standard : found->second != "0";
+            };
+            canvas.fillRounded(card, 8, mix(colors.surface, colors.surfaceHover, state.hover));
+            const Rect picture{card.x + 6, card.y + 6, card.w - 12, card.h - 36};
+            drawWindowPreview(canvas, picture, controller_.palette(),
+                              {.titleBar = layout.frame.titleBar,
+                               .toolbar = shows("toolbar.visible", true),
+                               .tabs = shows("tabs.visible", true),
+                               .compactTabs = shows("tabs.compact", false),
+                               .statusBar = shows("window.statusBar", true)});
+            canvas.outline(picture, 6, colors.border);
+            canvas.outline(card, 8, mix(colors.border, colors.muted, state.hover));
+            canvas.text(name, {card.x + 12, picture.bottom(), card.w - (mine ? 48 : 24), 30},
+                        {.size = 13, .weight = Weight::Medium}, colors.text);
+            if (mine) {
+                canvas.icon(symbol::trash, removeArea, 13, remove.hovered ? colors.danger : colors.muted);
+            }
+        }
+        if (remove.clicked) {
+            controller_.removeLayout(layout.name);
+        } else if (state.clicked) {
+            controller_.useLayout(layout);
+        }
+    }
+}
+
+void Pages::frameRows(Ui& ui) {
+    const FrameOptions frame = controller_.settings().frame;
+    const auto set = [this](const auto& change) {
+        controller_.change([&change](Settings& settings) { change(settings.frame); });
+    };
+    constexpr std::array<std::wstring_view, 3> bars{L"Windows", L"In theme colors", L"Merged with the menu"};
+    auto bar = static_cast<int>(frame.titleBar);
+    if (ui.segmentRow("frame.titleBar", L"Title bar", L"Merged puts title, menu and window buttons into one row", bars,
+                      bar)) {
+        set([bar](FrameOptions& options) { options.titleBar = static_cast<FrameOptions::TitleBar>(bar); });
+    }
+    if (frame.titleBar == FrameOptions::TitleBar::Merged || ui.searching()) {
+        int height = frame.rowHeight;
+        if (ui.sliderRow("frame.rowHeight", L"Height of the merged title bar", L"", height, 28, 56, 2, L"px")) {
+            set([height](FrameOptions& options) { options.rowHeight = height; });
+        }
+        static const std::vector<std::wstring> titles{L"File and folder", L"File only", L"Full path", L"Nothing"};
+        auto title = static_cast<int>(frame.titleText);
+        if (ui.listRow("frame.titleText", L"Text in the merged title bar", L"", titles, title)) {
+            set([title](FrameOptions& options) { options.titleText = static_cast<FrameOptions::TitleText>(title); });
+        }
+        bool icon = frame.icon;
+        if (ui.toggleRow("frame.icon", L"Icon in the merged title bar", L"", icon)) {
+            set([icon](FrameOptions& options) { options.icon = icon; });
+        }
+    }
+    constexpr std::array<std::wstring_view, 3> borders{L"In theme colors", L"Accent color", L"Windows"};
+    auto border = static_cast<int>(frame.border);
+    if (ui.segmentRow("frame.border", L"Window border", L"The thin line around the window, on Windows 11", borders,
+                      border)) {
+        set([border](FrameOptions& options) { options.border = static_cast<FrameOptions::Border>(border); });
+    }
+    static const std::vector<std::wstring> corners{L"As Windows likes", L"Square", L"Round", L"Slightly round"};
+    auto corner = static_cast<int>(frame.corners);
+    if (ui.listRow("frame.corners", L"Window corners", L"On Windows 11", corners, corner)) {
+        set([corner](FrameOptions& options) { options.corners = static_cast<FrameOptions::Corners>(corner); });
+    }
+    int opacity = frame.opacity;
+    if (ui.sliderRow("frame.opacity", L"Opacity", L"Lets the windows behind shine through", opacity, 40, 100, 5,
+                     L"%")) {
+        set([opacity](FrameOptions& options) { options.opacity = opacity; });
+    }
+    bool menus = frame.menus;
+    if (ui.toggleRow("frame.menus", L"Menus in theme colors", L"Otherwise they are plain gray", menus)) {
+        set([menus](FrameOptions& options) { options.menus = menus; });
+    }
+}
+
+void Pages::dialogRows(Ui& ui) {
+    if (auto font = controller_.backend().dialogFont()) {
+        static const std::vector<std::wstring> families = [] {
+            auto list = Canvas::fontFamilies();
+            std::sort(list.begin(), list.end());
+            return list;
+        }();
+        const auto found = std::find(families.begin(), families.end(), *font);
+        int index = found == families.end() ? -1 : static_cast<int>(found - families.begin());
+        if (ui.listRow("dialogs.font", L"Font in dialogs", L"After a restart", families, index, true)) {
+            controller_.setDialogFont(families[static_cast<std::size_t>(index)]);
+        }
+    }
+    nativeRows(ui, NativeOption::Group::Dialogs);
+}
+
+void Pages::windowPage(Ui& ui) {
+    ui.heading(L"Window");
+    ui.title(L"Layouts");
+    layoutCards(ui);
+    std::wstring name;
+    if (ui.textRow("layout.save", L"Save the present layout", L"Enter a name. Colors are not part of it", name, 200) &&
+        !name.empty()) {
+        controller_.saveLayout(toUtf8(name));
+    }
+    ui.section(L"Frame");
+    frameRows(ui);
+    ui.section(L"Bars");
+    nativeRows(ui, NativeOption::Group::Window);
+    ui.section(L"Dialogs and previews");
+    dialogRows(ui);
+}
+
+// ---- Toolbar and tabs ----------------------------------------------------------------------------------------------
+
+void Pages::toolbarColorRow(Ui& ui) {
+    if (!controller_.backend().canColorToolbar()) {
+        return;
+    }
+    constexpr std::array<std::wstring_view, 3> choices{L"Notepad++", L"Theme accents", L"All in one color"};
+    auto icons = static_cast<int>(controller_.settings().toolbarIcons);
+    if (ui.segmentRow("toolbar.color", L"Icon colors", L"The color itself is on the Colors page", choices, icons)) {
+        controller_.change([icons](Settings& settings) { settings.toolbarIcons = static_cast<ToolbarIcons>(icons); });
+    }
+}
+
+void Pages::toolbarPage(Ui& ui) {
+    ui.heading(L"Toolbar and tabs");
+    ui.section(L"Toolbar");
+    nativeRows(ui, NativeOption::Group::Toolbar);
+    toolbarColorRow(ui);
+    ui.section(L"Tabs");
+    nativeRows(ui, NativeOption::Group::Tabs);
+    ui.section(L"Buttons and behavior");
+    nativeRows(ui, NativeOption::Group::TabButtons);
+}
+
+// ---- Automatic -----------------------------------------------------------------------------------------------------
+
+void Pages::automaticRows(Ui& ui) {
+    const Automation automation = controller_.settings().automation;
+    constexpr std::array<std::wstring_view, 3> modes{L"Off", L"With Windows", L"By time"};
+    auto mode = static_cast<int>(automation.mode);
+    if (ui.segmentRow("auto.mode", L"Switch between a light and a dark theme",
+                      L"With Windows follows its light and dark mode", modes, mode)) {
+        controller_.change(
+            [mode](Settings& settings) { settings.automation.mode = static_cast<Automation::Mode>(mode); });
+    }
+    const auto themeRow = [&](std::string_view key, std::wstring_view label, bool dark, const std::string& current) {
+        std::vector<std::wstring> names;
+        std::vector<std::string> ids;
+        int index = -1;
+        for (const auto& theme : controller_.library().themes()) {
+            if (theme.dark == dark) {
+                if (theme.id == current) {
+                    index = static_cast<int>(ids.size());
+                }
+                names.push_back(shownName(theme));
+                ids.push_back(theme.id);
+            }
+        }
+        // A theme of the other kind is fine too, if the user chose it from its menu.
+        if (const Theme* other = controller_.library().find(current); index < 0 && other != nullptr) {
+            index = static_cast<int>(ids.size());
+            names.push_back(shownName(*other));
+            ids.push_back(other->id);
+        }
+        if (ui.listRow(key, label, L"", names, index) && index >= 0) {
+            const std::string id = ids[static_cast<std::size_t>(index)];
+            controller_.change([&](Settings& settings) {
+                (dark ? settings.automation.darkTheme : settings.automation.lightTheme) = id;
+            });
+        }
+    };
+    themeRow("auto.light", L"Light theme", false, automation.lightTheme);
+    themeRow("auto.dark", L"Dark theme", true, automation.darkTheme);
+    if (automation.mode == Automation::Mode::ByTime || ui.searching()) {
+        const auto clock = [](int minutes) {
+            wchar_t text[8]{};
+            ::swprintf_s(text, L"%d:%02d", minutes / 60, minutes % 60);
+            return std::wstring(text);
+        };
+        int day = automation.dayStart / 30;
+        if (ui.sliderRow("auto.day", L"The light theme starts at", L"", day, 0, 47, 1, L"", clock(day * 30))) {
+            controller_.change([day](Settings& settings) { settings.automation.dayStart = day * 30; });
+        }
+        int night = automation.nightStart / 30;
+        if (ui.sliderRow("auto.night", L"The dark theme starts at", L"", night, 0, 47, 1, L"", clock(night * 30))) {
+            controller_.change([night](Settings& settings) { settings.automation.nightStart = night * 30; });
+        }
+    }
+}
+
+void Pages::automaticPage(Ui& ui) {
+    ui.heading(L"Automatic");
+    automaticRows(ui);
+    ui.space(16);
+    ui.paragraph(
+        L"The Plugins menu has commands for the next and previous theme and for switching between light and dark. "
+        L"Give them keys under Settings > Shortcut Mapper > Plugin commands. If you have favorites, next and "
+        L"previous stay among them.");
+}
+
+// ---- Backup and about ----------------------------------------------------------------------------------------------
+
+void Pages::backupPage(Ui& ui) {
+    ui.heading(L"Backup and about");
+    ui.section(L"Going back");
+    const bool changed = !controller_.settings().original.empty();
+    if (ui.buttonRow("backup.colors", L"Bring back Notepad++\u2019s own colors",
+                     L"Your themes and settings here are kept", L"Bring back", ButtonLook::Normal,
+                     controller_.active() != nullptr)) {
+        controller_.useOriginal(false);
+    }
+    if (ui.buttonRow("backup.everything", L"Undo everything",
+                     L"Colors, toolbar, tabs and margins as they were. Do this before removing the plugin", L"Undo all",
+                     ButtonLook::Danger, changed)) {
+        controller_.useOriginal(true);
+    }
+    ui.section(L"Files");
+    if (ui.buttonRow("backup.export", L"Save the settings to a file", L"Everything on these pages", L"Save\u2026")) {
+        request_ = Request{Request::Kind::ExportSettings, {}, {}};
+    }
+    if (ui.buttonRow("backup.folder", L"Your themes and settings", controller_.folder().wstring(),
+                     L"Open the folder")) {
+        request_ = Request{Request::Kind::OpenFolder, {}, controller_.folder().wstring()};
+    }
+    ui.section(L"About");
+    const std::wstring version = L"NppThemes " NPP_THEMES_VERSION;
+    if (ui.buttonRow("about.site", version, controller_.backend().versionText(), L"Project page")) {
+        request_ = Request{Request::Kind::OpenLink, {}, L"https://github.com/0langa/npp-themes"};
+    }
+    ui.space(12);
+    ui.paragraph(
+        L"Free software under the GNU General Public License. Many built-in themes are the work of others, who "
+        L"are named on their cards and in the project\u2019s notices.",
+        12);
+    for (const auto& problem : controller_.library().problems()) {
+        ui.paragraph(L"This theme file could not be read: " + fromUtf8(problem), 12);
+    }
+}
+
+// ---- Search --------------------------------------------------------------------------------------------------------
+
+void Pages::results(Ui& ui) {
+    controller_.loadNotepadThemes();
+    ui.heading(L"Results");
+    const float start = ui.column().y;
+    std::vector<const Theme*> themes;
+    for (const auto& theme : controller_.library().themes()) {
+        if (ui.matches(shownName(theme), originText(theme))) {
+            themes.push_back(&theme);
+        }
+    }
+    ui.section(L"Frame");
+    frameRows(ui);
+    ui.section(L"Bars");
+    nativeRows(ui, NativeOption::Group::Window);
+    ui.section(L"Dialogs and previews");
+    dialogRows(ui);
+    ui.section(L"Toolbar");
+    nativeRows(ui, NativeOption::Group::Toolbar);
+    toolbarColorRow(ui);
+    ui.section(L"Tabs");
+    nativeRows(ui, NativeOption::Group::Tabs);
+    nativeRows(ui, NativeOption::Group::TabButtons);
+    ui.section(L"Font");
+    fontRows(ui);
+    ui.section(L"Caret and current line");
+    nativeRows(ui, NativeOption::Group::Caret);
+    nativeRows(ui, NativeOption::Group::CurrentLine);
+    ui.section(L"Margins");
+    nativeRows(ui, NativeOption::Group::Margins);
+    ui.section(L"Marks");
+    nativeRows(ui, NativeOption::Group::Marks);
+    ui.section(L"Text");
+    nativeRows(ui, NativeOption::Group::Text);
+    ui.section(L"Automatic");
+    automaticRows(ui);
+    ui.section(L"");
+    colorGroup(ui, ColorGroup::Main, L"Main colors");
+    syntaxGroup(ui);
+    colorGroup(ui, ColorGroup::Window, L"Window colors");
+    colorGroup(ui, ColorGroup::Editor, L"Text area colors");
+    colorGroup(ui, ColorGroup::Marks, L"Marks and tab colors");
+    if (!themes.empty()) {
+        ui.title(L"Themes");
+        themeGrid(ui, themes, false);
+    }
+    if (ui.column().y == start) {
+        ui.paragraph(L"Nothing matches \u201C" + search_ + L"\u201D.");
+    }
+}
+
+} // namespace nppthemes

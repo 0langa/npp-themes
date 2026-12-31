@@ -1,0 +1,104 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "app/Controller.h"
+#include "ui/Preview.h"
+#include "ui/Ui.h"
+
+namespace nppthemes {
+
+enum class Page : std::uint8_t { Themes, Colors, Editor, Window, Toolbar, Automatic, Backup, Count };
+
+/// Things the content asks its window to do, because they need Windows dialogs.
+struct Request {
+    enum class Kind : std::uint8_t {
+        ImportTheme,
+        ExportTheme,
+        ExportSettings,
+        OpenFolder,
+        OpenLink,
+        CopyText,
+        PasteTheme,
+        Close
+    };
+    Kind kind{};
+    std::string theme;
+    std::wstring text;
+};
+
+/// The content of the theme window: a list of pages on the left and the chosen page beside it.
+class Pages {
+  public:
+    explicit Pages(Controller& controller) : controller_(controller) {}
+
+    void draw(Ui& ui, Size size);
+
+    void show(Page page) {
+        page_ = page;
+    }
+    [[nodiscard]] Page page() const {
+        return page_;
+    }
+    [[nodiscard]] std::optional<Request> takeRequest() {
+        return std::exchange(request_, std::nullopt);
+    }
+    void search(std::wstring words) {
+        search_ = std::move(words);
+    }
+
+  private:
+    void sidebar(Ui& ui, const Rect& area);
+    void themesPage(Ui& ui);
+    void colorsPage(Ui& ui);
+    void editorPage(Ui& ui);
+    void windowPage(Ui& ui);
+    void toolbarPage(Ui& ui);
+    void automaticPage(Ui& ui);
+    void backupPage(Ui& ui);
+    void results(Ui& ui);
+
+    void themeGrid(Ui& ui, const std::vector<const Theme*>& themes, bool withOriginal);
+    void themeCard(Ui& ui, const Rect& area, const Theme& theme);
+    void originalCard(Ui& ui, const Rect& area);
+    void themeMenu(Ui& ui);
+    void colorHeader(Ui& ui);
+    void colorGroup(Ui& ui, ColorGroup group, std::wstring_view title);
+    void syntaxGroup(Ui& ui);
+    void layoutCards(Ui& ui);
+
+    void nativeRow(Ui& ui, const NativeOption& option);
+    void nativeRows(Ui& ui, NativeOption::Group group);
+    void nativeRow(Ui& ui, std::string_view id);
+    void frameRows(Ui& ui);
+    void fontRows(Ui& ui);
+    void dialogRows(Ui& ui);
+    void toolbarColorRow(Ui& ui);
+    void automaticRows(Ui& ui);
+
+    [[nodiscard]] const std::vector<std::wstring>& fonts();
+    [[nodiscard]] std::vector<Color> suggestions() const;
+
+    Controller& controller_;
+    Page page_{Page::Themes};
+    std::wstring search_;
+    int filter_{};
+    int sample_{};
+    std::string menuTheme_;
+    bool renaming_{};
+    std::vector<std::wstring> fonts_;
+    std::optional<Request> request_;
+    std::optional<Controller::Message> message_;
+    double messageSince_{};
+    double time_{};
+
+  public:
+    /// The window tells the time, so that messages can fade.
+    void setTime(double seconds) {
+        time_ = seconds;
+    }
+};
+
+} // namespace nppthemes
