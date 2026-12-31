@@ -4,24 +4,31 @@ Open the theme window with *Plugins > NppThemes > Themes and layout…* or the h
 
 ## Themes
 
-Click a card to use the theme. Point at it for two more buttons:
+Click a card to use the theme. Two buttons on each card do more:
 
-- The **star** makes it a favorite. *Next theme* and *Previous theme* in the Plugins menu then stay among your favorites.
-- The **three dots** offer to use it during the day or at night, make your own copy, save it to a file, or delete it if it is yours.
+- The **star**, which shows when you point at the card, makes it a favorite. *Next theme* and *Previous theme* in the Plugins menu then stay among your favorites.
+- The **three dots** offer to use it during the day or at night, make your own copy, export it, or delete it if it is yours.
 
-*Import…* reads three kinds of files, which you can also drop on the window:
+The buttons at the top work with the theme in use:
+
+- *Save as…* keeps it as your own theme, under a name you choose. You find it under *My own*.
+- *Export…* writes it to a file, for another computer or someone else. *Import…* reads that file again.
+
+*Import…* knows three kinds of theme files, which you can also drop on the window:
 
 | File | From |
 | --- | --- |
 | `.json` | A Visual Studio Code color theme. You find it in the extension's `themes` folder. |
 | `.xml` | A Notepad++ theme. It keeps its own colors for every language. |
-| `.json` | A theme saved by this plugin. |
+| `.json` | A theme exported by this plugin. |
 
 *Notepad++'s own look* brings back the colors from before.
 
 ## Colors
 
-Change any color, and the plugin makes your own copy of the theme. The original stays as it is. `Ctrl+Z` and `Ctrl+Y` undo and redo.
+![The page Colors with a sample, sliders and all colors of a theme](images/color-editor.png)
+
+Change any color, and the plugin makes your own copy of the theme. The original stays as it is, and your copy is saved as you go. To keep a version before you go on, use *Save as…*. `Ctrl+Z` and `Ctrl+Y` undo and redo.
 
 - In the color picker, press the pipette, drag it anywhere on the screen and let go to pick a color from there.
 - A small arrow in a color's field makes the color automatic again. Automatic colors follow from the main ones.
@@ -73,6 +80,8 @@ If Notepad++ should end unexpectedly right after two starts in a row, the plugin
 | The style file Notepad++ uses | `themes\NppThemes.xml` in Notepad++'s settings folder |
 
 *Open the folder* on the page *Backup and about* takes you to the first two.
+
+To take everything to another computer, use *Save…* on the same page. It puts all settings, your own themes and your layouts into one file. *Load…* reads it there. Themes and layouts that are already on that computer stay, the other settings are replaced.
 
 ## Good to know
 

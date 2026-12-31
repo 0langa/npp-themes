@@ -140,9 +140,12 @@ class Ui {
     [[nodiscard]] const std::optional<TextEdit>& textEdit() const {
         return textEdit_;
     }
-    void textChanged(const std::wstring& text, bool finished);
-    void cancelText() {
-        textEdit_.reset();
+    /// `byEnter` when Enter ended the typing rather than a click elsewhere.
+    void textChanged(const std::wstring& text, bool finished, bool byEnter = false);
+    void cancelText();
+    /// Whether Escape closes something in the window rather than the window itself.
+    [[nodiscard]] bool wantsEscape() const {
+        return popup_ != 0 || nameRow_ != 0;
     }
 
     // ---- Layout: a column that grows downwards
@@ -202,6 +205,10 @@ class Ui {
                  float width = 160.0f);
     bool buttonRow(std::string_view key, std::wstring_view label, std::wstring_view hint, std::wstring_view text,
                    ButtonLook look = ButtonLook::Normal, bool enabled = true);
+    enum class NameAnswer : std::uint8_t { None, Accepted, Canceled };
+    /// Asks for a name. The caret is in the field from the start, Enter accepts and Escape cancels.
+    NameAnswer nameRow(std::string_view key, std::wstring_view label, std::wstring_view hint, std::wstring& name,
+                       std::wstring_view accept);
 
     /// A color with its name. Opens a picker; `suggestions` are offered in it.
     bool colorCell(std::string_view key, const Rect& area, std::wstring_view label, std::wstring_view hint,
@@ -316,6 +323,11 @@ class Ui {
     bool textEditShown_{};
     std::optional<std::pair<WidgetId, std::wstring>> typed_;
     bool typedFinished_{};
+    bool typedByEnter_{};
+    WidgetId canceledText_{}; // the field that Escape was pressed in
+    WidgetId nameRow_{};      // on display since the last frame
+    bool nameRowShown_{};
+    bool nameRowOpens_{}; // until it can be seen, then typing starts
 };
 
 } // namespace nppthemes

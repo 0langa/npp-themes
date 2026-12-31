@@ -314,7 +314,7 @@ Theme parseTheme(std::string_view text) {
     theme.source = stringValue("source");
     theme.base = stringValue("base");
     const auto type = stringValue("type");
-    if (theme.name.empty() || theme.name.size() > 80) {
+    if (theme.name.empty() || theme.name.size() > longestThemeName) {
         throw std::invalid_argument("The theme needs a name of 1 to 80 characters.");
     }
     if (type != "dark" && type != "light") {

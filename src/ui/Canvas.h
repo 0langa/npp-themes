@@ -147,6 +147,7 @@ inline constexpr wchar_t info = L'\uE946';
 inline constexpr wchar_t gallery = L'\uE8B9';
 inline constexpr wchar_t import = L'\uE8B5';
 inline constexpr wchar_t exportFile = L'\uEDE1';
+inline constexpr wchar_t saveAs = L'\uE792';
 inline constexpr wchar_t undo = L'\uE7A7';
 inline constexpr wchar_t trash = L'\uE74D';
 inline constexpr wchar_t edit = L'\uE70F';

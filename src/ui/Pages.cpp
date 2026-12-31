@@ -16,6 +16,8 @@ constexpr float sidebarWidth = 216;
 constexpr float pagePadding = 28;
 constexpr float cardGap = 16;
 
+enum Filter : int { all, dark, light, favorites, own, fromNotepad };
+
 struct PageInfo {
     std::string_view key;
     std::wstring_view title;
@@ -80,6 +82,9 @@ void Pages::draw(Ui& ui, Size size) {
                     {bar.x + 50, bar.y, bar.w - 60, bar.h}, {.size = 13}, colors.text);
     }
 
+    if (saving_ && (saving_->page != page_ || saving_->theme != controller_.settings().theme || !search_.empty())) {
+        saving_.reset(); // the user has turned to something else
+    }
     ui.setSearch(search_);
     const std::string scrollKey = "scroll." + std::to_string(search_.empty() ? static_cast<int>(page_) : 99);
     ui.beginScroll(ui.id(scrollKey), content, pagePadding);
@@ -200,14 +205,19 @@ void Pages::themesPage(Ui& ui) {
     controller_.loadNotepadThemes();
     const Rect top = ui.column();
     ui.heading(L"Themes");
-    const Rect tools{top.x, top.y, top.w, 34};
-    if (ui.button("themes.import", tools.rightPart(108), L"Import\u2026", ButtonLook::Normal, symbol::import)) {
-        request_ = Request{Request::Kind::ImportTheme, {}, {}};
-    }
-    if (ui.button("themes.random", {tools.right() - 108 - 8 - 124, tools.y, 124, tools.h}, L"Surprise me",
-                  ButtonLook::Normal, L'\uE8B1')) {
+    constexpr float toolWidth = 104;
+    const auto tool = [&top](int fromRight, float width) {
+        return Rect{top.right() - width - static_cast<float>(fromRight) * (toolWidth + 8), top.y, width, 34};
+    };
+    if (ui.button("themes.random", tool(3, 124), L"Surprise me", ButtonLook::Normal, L'\uE8B1')) {
         controller_.useRandom();
     }
+    saveButton(ui, tool(2, toolWidth));
+    if (ui.button("themes.import", tool(1, toolWidth), L"Import\u2026", ButtonLook::Normal, symbol::import)) {
+        request_ = Request{Request::Kind::ImportTheme, {}, {}};
+    }
+    exportButton(ui, tool(0, toolWidth));
+    saveRow(ui);
     if (!controller_.settings().welcomed) {
         ui.paragraph(L"Pick a theme and the whole window follows at once, menus, tabs and dialogs included. You can go "
                      L"back to Notepad++\u2019s own look at any time.");
@@ -220,24 +230,88 @@ void Pages::themesPage(Ui& ui) {
 
     std::vector<const Theme*> shown;
     for (const auto& theme : controller_.library().themes()) {
-        const bool fits = filter_ == 0   ? theme.origin != Theme::Origin::NotepadPlusPlus
-                          : filter_ == 1 ? theme.dark && theme.origin != Theme::Origin::NotepadPlusPlus
-                          : filter_ == 2 ? !theme.dark && theme.origin != Theme::Origin::NotepadPlusPlus
-                          : filter_ == 3 ? controller_.isFavorite(theme.id)
-                          : filter_ == 4 ? theme.origin == Theme::Origin::User
-                                         : theme.origin == Theme::Origin::NotepadPlusPlus;
+        const bool fits = filter_ == Filter::all         ? theme.origin != Theme::Origin::NotepadPlusPlus
+                          : filter_ == Filter::dark      ? theme.dark && theme.origin != Theme::Origin::NotepadPlusPlus
+                          : filter_ == Filter::light     ? !theme.dark && theme.origin != Theme::Origin::NotepadPlusPlus
+                          : filter_ == Filter::favorites ? controller_.isFavorite(theme.id)
+                          : filter_ == Filter::own       ? theme.origin == Theme::Origin::User
+                                                         : theme.origin == Theme::Origin::NotepadPlusPlus;
         if (fits) {
             shown.push_back(&theme);
         }
     }
     if (shown.empty()) {
         ui.space(24);
-        ui.paragraph(filter_ == 3 ? L"No favorites yet. Point at a theme and click its star."
-                                  : L"No themes of your own yet. Change a color on the Colors page, or import a theme "
-                                    L"for Visual Studio Code or Notepad++.");
+        ui.paragraph(filter_ == Filter::favorites
+                         ? L"No favorites yet. Point at a theme and click its star."
+                         : L"No themes of your own yet. Change a color on the Colors page, save the theme in use under "
+                           L"a new name, or import one for Visual Studio Code or Notepad++.");
         return;
     }
-    themeGrid(ui, shown, filter_ == 0 || filter_ == 5);
+    themeGrid(ui, shown, filter_ == Filter::all || filter_ == Filter::fromNotepad);
+}
+
+void Pages::saveButton(Ui& ui, const Rect& area) {
+    if (ui.button("themes.save", area, L"Save as\u2026", ButtonLook::Normal, symbol::saveAs,
+                  controller_.active() != nullptr)) {
+        if (saving_) {
+            saving_.reset();
+        } else {
+            startSaving();
+        }
+    }
+}
+
+void Pages::exportButton(Ui& ui, const Rect& area) {
+    const Theme* theme = controller_.active();
+    if (ui.button("themes.export", area, L"Export\u2026", ButtonLook::Normal, symbol::exportFile, theme != nullptr)) {
+        request_ = Request{Request::Kind::ExportTheme, theme->id, {}};
+    }
+}
+
+void Pages::startSaving() {
+    const Theme* theme = controller_.active();
+    if (theme == nullptr) {
+        return;
+    }
+    const std::string name = toUtf8(shownName(*theme)) + (theme->origin == Theme::Origin::User ? "" : " (mine)");
+    saving_ = Saving{page_, theme->id, fromUtf8(controller_.library().freeName(name))};
+}
+
+void Pages::saveRow(Ui& ui) {
+    if (!saving_) {
+        return;
+    }
+    const auto answer = ui.nameRow("themes.name", L"Save as a new theme", L"You find it under \u201CMy own\u201D",
+                                   saving_->name, L"Save");
+    if (answer == Ui::NameAnswer::Accepted && controller_.saveAs(toUtf8(saving_->name))) {
+        saving_.reset();
+        if (page_ == Page::Themes && (filter_ == Filter::favorites || filter_ == Filter::fromNotepad)) {
+            filter_ = Filter::own; // it would not be on display otherwise
+        }
+    } else if (answer == Ui::NameAnswer::Canceled) {
+        saving_.reset();
+    }
+}
+
+/// The same as rows, for the search.
+void Pages::themeFileRows(Ui& ui) {
+    const Theme* theme = controller_.active();
+    if (ui.buttonRow("find.save", L"Save the theme as your own", L"Under a name of your choice", L"Save as\u2026",
+                     ButtonLook::Normal, theme != nullptr)) {
+        page_ = Page::Themes;
+        search_.clear();
+        ui.cancelText();
+        startSaving();
+    }
+    if (ui.buttonRow("find.export", L"Export the theme to a file", L"For another computer or someone else",
+                     L"Export\u2026", ButtonLook::Normal, theme != nullptr)) {
+        request_ = Request{Request::Kind::ExportTheme, theme->id, {}};
+    }
+    if (ui.buttonRow("find.import", L"Import a theme from a file", L"For Visual Studio Code, Notepad++ or this plugin",
+                     L"Import\u2026")) {
+        request_ = Request{Request::Kind::ImportTheme, {}, {}};
+    }
 }
 
 void Pages::themeGrid(Ui& ui, const std::vector<const Theme*>& themes, bool withOriginal) {
@@ -310,22 +384,20 @@ void Pages::themeCard(Ui& ui, const Rect& area, const Theme& theme) {
         drawWindowPreview(canvas, picture, controller_.paletteOf(theme), {.titleBar = frame.titleBar});
         canvas.outline(area, 8, active ? colors.accent : mix(colors.border, colors.muted, card.hover),
                        active ? 2.0f : 1.0f);
-        const bool tools = card.hovered || star.hovered || more.hovered || star.focused || more.focused || favorite;
-        const float textWidth = label.w - (tools ? 58.0f : 0.0f);
+        const bool pointed = card.hovered || star.hovered || more.hovered || star.focused || more.focused;
+        const float textWidth = label.w - (pointed || favorite ? 58.0f : 28.0f);
         canvas.text(name, {label.x, label.y, textWidth, 20}, {.size = 13.5f, .weight = Weight::Semibold}, colors.text);
         canvas.text(originText(theme), {label.x, label.y + 19, textWidth, 16}, {.size = 11.5f}, colors.muted);
-        if (tools) {
-            for (const auto& [state, place] : {std::pair{star, starArea}, std::pair{more, moreArea}}) {
-                if (state.hover > 0) {
-                    canvas.fillRounded(place, 5, mix(colors.surfaceHover, colors.text, 0.12), state.hover);
-                }
-            }
-            canvas.icon(favorite ? symbol::starFilled : symbol::star, starArea, 14,
-                        favorite ? colors.accent : colors.muted);
-            if (card.hovered || star.hovered || more.hovered || more.focused) {
-                canvas.icon(symbol::more, moreArea, 14, colors.muted);
+        for (const auto& [state, place] : {std::pair{star, starArea}, std::pair{more, moreArea}}) {
+            if (state.hover > 0) {
+                canvas.fillRounded(place, 5, mix(colors.surfaceHover, colors.text, 0.12), state.hover);
             }
         }
+        if (pointed || favorite) {
+            canvas.icon(favorite ? symbol::starFilled : symbol::star, starArea, 14,
+                        favorite ? colors.accent : colors.muted);
+        }
+        canvas.icon(symbol::more, moreArea, 14, pointed ? colors.muted : mix(colors.surface, colors.muted, 0.6));
         if (active) {
             const Point badge{picture.right() - 12, picture.y + 12};
             canvas.fillCircle(badge, 10, colors.accent);
@@ -414,6 +486,7 @@ void Pages::colorsPage(Ui& ui) {
         controller_.undo();
     }
     colorHeader(ui);
+    saveRow(ui);
 
     const Palette& palette = controller_.palette();
     if (const auto issues = checkContrast(palette); !issues.empty()) {
@@ -504,6 +577,9 @@ void Pages::colorHeader(Ui& ui) {
     slider("tune.saturation", L"Colorfulness", tuning.saturation);
     slider("tune.brightness", L"Brightness", tuning.brightness);
     slider("tune.warmth", L"Warmth", tuning.warmth);
+    const float half = std::min(160.0f, (side.w - 8) / 2);
+    saveButton(ui, {side.x, choice.y, half, choice.h});
+    exportButton(ui, {side.x + half + 8, choice.y, half, choice.h});
     ui.setColumn(before);
     if (changed) {
         controller_.setTuning(tuning);
@@ -1007,9 +1083,7 @@ void Pages::automaticPage(Ui& ui) {
 
 // ---- Backup and about ----------------------------------------------------------------------------------------------
 
-void Pages::backupPage(Ui& ui) {
-    ui.heading(L"Backup and about");
-    ui.section(L"Going back");
+void Pages::goingBackRows(Ui& ui) {
     const bool changed = !controller_.settings().original.empty();
     if (ui.buttonRow("backup.colors", L"Bring back Notepad++\u2019s own colors",
                      L"Your themes and settings here are kept", L"Bring back", ButtonLook::Normal,
@@ -1021,14 +1095,29 @@ void Pages::backupPage(Ui& ui) {
                      ButtonLook::Danger, changed)) {
         controller_.useOriginal(true);
     }
-    ui.section(L"Files");
-    if (ui.buttonRow("backup.export", L"Save the settings to a file", L"Everything on these pages", L"Save\u2026")) {
+}
+
+void Pages::fileRows(Ui& ui) {
+    if (ui.buttonRow("backup.export", L"Save the settings to a file",
+                     L"Everything on these pages, with your own themes and layouts", L"Save\u2026")) {
         request_ = Request{Request::Kind::ExportSettings, {}, {}};
+    }
+    if (ui.buttonRow("backup.import", L"Load settings from a file",
+                     L"Your own themes and layouts stay, the rest is replaced", L"Load\u2026")) {
+        request_ = Request{Request::Kind::ImportSettings, {}, {}};
     }
     if (ui.buttonRow("backup.folder", L"Your themes and settings", controller_.folder().wstring(),
                      L"Open the folder")) {
         request_ = Request{Request::Kind::OpenFolder, {}, controller_.folder().wstring()};
     }
+}
+
+void Pages::backupPage(Ui& ui) {
+    ui.heading(L"Backup and about");
+    ui.section(L"Going back");
+    goingBackRows(ui);
+    ui.section(L"Files");
+    fileRows(ui);
     ui.title(L"About");
     ui.logoRow(L"NppThemes " NPP_THEMES_VERSION, controller_.backend().versionText());
     if (ui.buttonRow("about.site", L"NppThemes on GitHub",
@@ -1086,6 +1175,11 @@ void Pages::results(Ui& ui) {
     nativeRows(ui, NativeOption::Group::Text);
     ui.section(L"Automatic");
     automaticRows(ui);
+    ui.section(L"Files");
+    themeFileRows(ui);
+    fileRows(ui);
+    ui.section(L"Going back");
+    goingBackRows(ui);
     ui.section(L"");
     colorGroup(ui, ColorGroup::Main, L"Main colors");
     syntaxGroup(ui);

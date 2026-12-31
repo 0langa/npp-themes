@@ -4,6 +4,8 @@
 #include <array>
 #include <chrono>
 #include <exception>
+#include <iterator>
+#include <map>
 #include <random>
 #include <system_error>
 #include <utility>
@@ -33,6 +35,25 @@ constexpr std::string_view ownStyleFile = "NppThemes";
     }
 }
 
+/// Whether one of the themes comes with Notepad++. Those are only read when needed.
+[[nodiscard]] bool usesNotepadThemes(const Settings& settings) {
+    return settings.theme.starts_with("npp-") || settings.automation.lightTheme.starts_with("npp-") ||
+           settings.automation.darkTheme.starts_with("npp-");
+}
+
+/// Replaces ids of themes wherever the settings mention them.
+void replaceThemeIds(Settings& settings, const std::map<std::string, std::string>& ids) {
+    const auto follow = [&ids](std::string& id) {
+        if (const auto found = ids.find(id); found != ids.end()) {
+            id = found->second;
+        }
+    };
+    follow(settings.theme);
+    follow(settings.automation.lightTheme);
+    follow(settings.automation.darkTheme);
+    std::for_each(settings.favorites.begin(), settings.favorites.end(), follow);
+}
+
 [[nodiscard]] double secondsNow() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
@@ -42,8 +63,7 @@ constexpr std::string_view ownStyleFile = "NppThemes";
 Controller::Controller(Backend& backend, std::filesystem::path folder, std::span<const std::string_view> builtInThemes)
     : backend_(backend), folder_(std::move(folder)), settings_(loadSettings(folder_ / L"settings.json")),
       library_(builtInThemes, folder_ / L"themes") {
-    if (settings_.theme.starts_with("npp-") || settings_.automation.lightTheme.starts_with("npp-") ||
-        settings_.automation.darkTheme.starts_with("npp-")) {
+    if (usesNotepadThemes(settings_)) {
         loadNotepadThemes();
     }
     refreshPalette();
@@ -336,8 +356,7 @@ Theme* Controller::editable(bool& copied) {
     }
     if (theme == nullptr || theme->origin != Theme::Origin::User) {
         Theme copy = working;
-        copy.id.clear();
-        copy.origin = Theme::Origin::BuiltIn; // makes the library treat it as new
+        copy.id.clear(); // makes the library treat it as new
         copy.name += " (mine)";
         const std::string id = library_.save(std::move(copy));
         const Theme* saved = library_.find(id);
@@ -417,8 +436,7 @@ void Controller::redo() {
 }
 
 bool Controller::addTheme(Theme theme) {
-    theme.id.clear();
-    theme.origin = Theme::Origin::BuiltIn; // makes the library treat it as new
+    theme.id.clear(); // makes the library treat it as new
     const std::string id = library_.save(std::move(theme));
     if (id.empty()) {
         say(L"The theme could not be saved.", true);
@@ -437,6 +455,20 @@ void Controller::duplicate(const std::string& id) {
     }
 }
 
+bool Controller::saveAs(const std::string& name) {
+    const Theme* theme = active();
+    if (theme == nullptr || name.empty()) {
+        return false;
+    }
+    Theme copy = withAccent(*theme);
+    copy.name = name;
+    if (!addTheme(std::move(copy))) {
+        return false;
+    }
+    say(L"\u201C" + fromUtf8(active()->name) + L"\u201D is saved. It is under \u201CMy own\u201D.");
+    return true;
+}
+
 void Controller::rename(const std::string& name) {
     const Theme* theme = active();
     if (theme == nullptr || theme->origin != Theme::Origin::User || theme->name == name) {
@@ -449,15 +481,7 @@ void Controller::rename(const std::string& name) {
         say(L"The theme could not be renamed.", true);
         return;
     }
-    const auto follow = [&](std::string& id) {
-        if (id == oldId) {
-            id = newId;
-        }
-    };
-    follow(settings_.theme);
-    follow(settings_.automation.lightTheme);
-    follow(settings_.automation.darkTheme);
-    std::for_each(settings_.favorites.begin(), settings_.favorites.end(), follow);
+    replaceThemeIds(settings_, {{oldId, newId}});
     undo_.clear();
     redo_.clear();
     beforeTuning_.reset();
@@ -536,6 +560,10 @@ void Controller::importFile(const std::filesystem::path& file) {
         }
         return;
     }
+    if (auto backup = parseBackup(*text)) {
+        useBackup(std::move(*backup));
+        return;
+    }
     try {
         Theme theme;
         bool code = false;
@@ -563,8 +591,9 @@ bool Controller::exportTheme(const std::string& id, const std::filesystem::path&
     if (theme == nullptr) {
         return false;
     }
-    const bool written = writeFile(file, serializeTheme(*theme));
-    say(written ? L"The theme is saved." : L"The theme could not be saved there.", !written);
+    const bool written = writeFile(file, serializeTheme(withAccent(*theme)));
+    say(written ? L"\u201C" + fromUtf8(theme->name) + L"\u201D is exported." : L"The theme could not be saved there.",
+        !written);
     return written;
 }
 
@@ -672,9 +701,75 @@ void Controller::removeLayout(const std::string& name) {
 }
 
 bool Controller::exportSettings(const std::filesystem::path& file) {
-    const bool written = writeFile(file, serializeSettings(settings_));
+    Backup backup{settings_, backend_.options(), toUtf8(backend_.dialogFont().value_or(L"")), {}};
+    std::copy_if(library_.themes().begin(), library_.themes().end(), std::back_inserter(backup.themes),
+                 [](const Theme& theme) { return theme.origin == Theme::Origin::User; });
+    const bool written = writeFile(file, serializeBackup(backup));
     say(written ? L"The settings are saved." : L"The settings could not be saved there.", !written);
     return written;
+}
+
+/// Takes over settings from a file. Themes, layouts and favorites of the user stay beside the new ones.
+void Controller::useBackup(Backup backup) {
+    flush();
+    Settings& next = backup.settings;
+
+    std::map<std::string, std::string> ids; // of the themes, in the file and here
+    const std::vector<Theme> present = library_.themes();
+    for (auto& theme : backup.themes) {
+        const std::string id = std::exchange(theme.id, {}); // without one, the library treats it as new
+        const auto same = std::find_if(present.begin(), present.end(), [&theme](Theme other) {
+            other.name = theme.name;
+            return other.origin == Theme::Origin::User && serializeTheme(other) == serializeTheme(theme);
+        });
+        ids[id] = same != present.end() ? same->id : library_.save(std::move(theme));
+        if (ids[id].empty()) {
+            say(L"The themes of this file could not be saved.", true);
+            return;
+        }
+    }
+    replaceThemeIds(next, ids);
+    for (const auto& id : settings_.favorites) {
+        if (std::find(next.favorites.begin(), next.favorites.end(), id) == next.favorites.end()) {
+            next.favorites.push_back(id);
+        }
+    }
+    std::vector<Layout> layouts = settings_.layouts;
+    for (auto& layout : next.layouts) {
+        const auto same = [&layout](const Layout& other) {
+            return other.frame == layout.frame && other.options == layout.options;
+        };
+        if (std::any_of(settings_.layouts.begin(), settings_.layouts.end(), same)) {
+            continue;
+        }
+        const std::string name = layout.name;
+        const auto taken = [&layout](const Layout& other) { return other.name == layout.name; };
+        for (int number = 2; std::any_of(layouts.begin(), layouts.end(), taken); ++number) {
+            layout.name = name + " " + std::to_string(number);
+        }
+        layouts.push_back(std::move(layout));
+    }
+    next.layouts = std::move(layouts);
+
+    captureOriginal(false);
+    backend_.setOptions(backup.options);
+    if (!backup.dialogFont.empty()) {
+        (void)backend_.setDialogFont(fromUtf8(backup.dialogFont));
+    }
+    if (usesNotepadThemes(next)) {
+        loadNotepadThemes();
+    }
+    const bool missing = !next.theme.empty() && library_.find(next.theme) == nullptr;
+    use(next.theme);
+    change([&next](Settings& settings) {
+        next.theme = settings.theme;
+        next.original = settings.original;
+        next.welcomed = true;
+        settings = next;
+    });
+    checkAutomation(true);
+    say(missing ? L"The settings are loaded, but their theme is not on this computer." : L"The settings are loaded.",
+        missing);
 }
 
 // ---- Messages ------------------------------------------------------------------------------------------------------

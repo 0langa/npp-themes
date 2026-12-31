@@ -53,6 +53,14 @@ wait 300
 press Dracula
 wait 800
 picture main 07-dracula.png
+# A copy under another name. The name is typed and confirmed with Enter.
+press Save as…
+wait 400
+type my dracula
+wait 400
+key 13
+wait 800
+picture themes 07-saved.png
 command 43001
 wait 1000
 picture dialog 08-find.png

@@ -184,6 +184,7 @@ struct Palette {
 
 /// Throws std::invalid_argument with a readable message when the text is not a theme.
 [[nodiscard]] Theme parseTheme(std::string_view json);
+inline constexpr std::size_t longestThemeName = 80; // in bytes
 [[nodiscard]] std::string serializeTheme(const Theme& theme);
 
 /// Lower-case letters, digits and dashes, safe as a file name.

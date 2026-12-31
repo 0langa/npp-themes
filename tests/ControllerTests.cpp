@@ -148,6 +148,26 @@ TEST(own_themes_can_be_renamed_and_deleted) {
     CHECK(desk.controller.library().find("nord") != nullptr);
 }
 
+TEST(the_theme_on_display_can_be_saved_under_a_name) {
+    Desk desk;
+    CHECK(!desk.controller.saveAs("Nothing to save"));
+    desk.controller.use("nord");
+    desk.controller.change([](Settings& s) { s.accent = {AccentChoice::Source::Own, rgb(0xabcdef)}; });
+    const Palette shown = desk.controller.palette();
+    CHECK(desk.controller.saveAs("Fjord"));
+    CHECK(desk.controller.settings().theme == "own-fjord");
+    CHECK(desk.controller.takeMessage()->text.find(L"Fjord") != std::wstring::npos);
+    CHECK(desk.controller.saveAs("Fjord")); // never over another theme
+    CHECK(desk.controller.active()->name == "Fjord 2");
+    CHECK(desk.controller.exportTheme("nord", desk.folder.path() / "out.json"));
+    // Both have the colors that were on display, so also the accent color that was chosen for all themes.
+    desk.controller.change([](Settings& s) { s.accent = {}; });
+    CHECK(desk.controller.palette().colors == shown.colors);
+    CHECK(resolve(parseTheme(*readFile(desk.folder.path() / "out.json"))).colors == shown.colors);
+    desk.controller.use("nord");
+    CHECK(desk.controller.palette().colors != shown.colors);
+}
+
 TEST(themes_follow_windows_and_the_clock) {
     Desk desk;
     desk.controller.use("nord");
@@ -219,6 +239,94 @@ TEST(files_of_all_kinds_can_be_imported) {
 
     CHECK(desk.controller.exportTheme("nord", desk.folder.path() / "out.json"));
     CHECK(parseTheme(*readFile(desk.folder.path() / "out.json")).name == "Nord");
+}
+
+TEST(settings_can_move_to_another_computer) {
+    const auto* tabs = findNativeOption("tabs.compact");
+    const auto edge = [](Color color) { return [color](Theme& theme) { theme[Slot::Accent] = color; }; };
+
+    // Two own themes, a favorite, a layout, fonts, options of Notepad++.
+    Desk desk;
+    desk.controller.use("nord");
+    desk.controller.edit("accent", edge(rgb(0x112233)));
+    desk.controller.duplicate("own-nord-mine");
+    desk.controller.edit("accent", edge(rgb(0x445566)));
+    desk.controller.toggleFavorite("own-nord-mine");
+    desk.controller.change([](Settings& s) {
+        s.text.fontFamily = "Consolas";
+        s.frame.titleBar = FrameOptions::TitleBar::Merged;
+        s.lineSpacing = 4;
+    });
+    desk.controller.setOption(*tabs, 1);
+    desk.controller.setDialogFont(L"Verdana");
+    desk.controller.saveLayout("Work");
+    desk.controller.saveLayout("The same");
+    desk.settle();
+    const Palette shown = desk.controller.palette();
+    const auto file = desk.folder.path() / "moved.json";
+    CHECK(desk.controller.exportSettings(file));
+
+    // The other computer has a theme and a layout of the same names already.
+    Desk other;
+    other.controller.use("nord");
+    other.controller.edit("accent", edge(rgb(0x778899)));
+    other.controller.toggleFavorite("dracula");
+    other.controller.saveLayout("Work");
+    other.controller.saveLayout("Home");
+    other.controller.useOriginal(true);
+    other.editor.setOption(*tabs, 0);
+    other.settle();
+    const auto accentOf = [&other](std::string_view id) {
+        const Theme* theme = other.controller.library().find(id);
+        return theme == nullptr ? std::optional<Color>{} : (*theme)[Slot::Accent];
+    };
+    for (int again = 0; again < 2; ++again) {
+        other.controller.importFile(file);
+        other.settle();
+        const auto message = other.controller.takeMessage();
+        CHECK(message && !message->problem);
+        const Settings& settings = other.controller.settings();
+        CHECK(settings.theme == "own-nord-mine-3");
+        CHECK(other.controller.palette().colors == shown.colors);
+        CHECK(other.editor.lastPalette.colors == shown.colors);
+        CHECK(settings.text.fontFamily == "Consolas" && settings.lineSpacing == 4);
+        CHECK(settings.frame.titleBar == FrameOptions::TitleBar::Merged);
+        CHECK(other.editor.option(*tabs) == 1 && other.editor.font == L"Verdana");
+        // Nothing the user had is gone or changed.
+        CHECK(accentOf("own-nord-mine") == rgb(0x778899) && accentOf("own-nord-mine-2") == rgb(0x112233));
+        CHECK(settings.layouts.size() == 4 && settings.layouts[2].name == "Work 2");
+        CHECK(settings.favorites.size() == 2);
+        CHECK(other.controller.isFavorite("own-nord-mine-2") && other.controller.isFavorite("dracula"));
+        // The way back leads to the look of this computer.
+        const auto original = settings.original.find("option.tabs.compact");
+        CHECK(original != settings.original.end() && original->second == "0");
+    }
+    CHECK(other.controller.library().find("own-nord-mine-4") == nullptr);
+}
+
+TEST(settings_can_come_without_their_theme) {
+    Desk desk;
+    const auto file = desk.folder.path() / "moved.json";
+    desk.controller.use("nord");
+    CHECK(desk.controller.exportSettings(file));
+    std::string text = *readFile(file);
+    text.replace(text.find("\"nord\""), 6, "\"npp-gone\"");
+    CHECK(writeFile(file, text));
+    desk.controller.use("dracula");
+    desk.controller.change([](Settings& s) { s.lineSpacing = 9; });
+    desk.controller.importFile(file);
+    CHECK(desk.controller.settings().theme == "dracula" && desk.controller.settings().lineSpacing == 0);
+    CHECK(desk.controller.takeMessage()->problem);
+
+    // Settings that were saved while no theme was in use change nothing about that.
+    Desk plain;
+    plain.controller.change([](Settings& s) { s.lineSpacing = 3; });
+    CHECK(plain.controller.exportSettings(file));
+    plain.controller.change([](Settings& s) { s.lineSpacing = 0; });
+    plain.controller.importFile(file);
+    plain.settle();
+    CHECK(plain.controller.active() == nullptr && plain.controller.settings().lineSpacing == 3);
+    CHECK(plain.editor.applied == 0 && !plain.controller.takeMessage()->problem);
 }
 
 TEST(damaged_settings_are_set_aside) {

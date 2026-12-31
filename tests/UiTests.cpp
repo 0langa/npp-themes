@@ -254,6 +254,64 @@ TEST(the_about_section_leads_to_github) {
     CHECK(opens(L"Report on GitHub") == L"https://github.com/0langa/npp-themes/issues");
 }
 
+TEST(the_theme_in_use_can_be_saved_and_exported) {
+    for (const Page page : {Page::Themes, Page::Colors}) {
+        Stage stage;
+        stage.window.pages().show(page);
+        stage.rest();
+        CHECK(!stage.find(L"Save as\u2026")->enabled && !stage.find(L"Export\u2026")->enabled);
+        stage.controller.use("nord");
+        CHECK(stage.click(L"Export\u2026"));
+        const auto request = stage.window.pages().takeRequest();
+        CHECK(request && request->kind == Request::Kind::ExportTheme && request->theme == "nord");
+
+        // The caret is in the field, and Enter saves.
+        auto& ui = stage.window.ui();
+        CHECK(stage.click(L"Save as\u2026"));
+        CHECK(ui.textEdit() && ui.textEdit()->text == L"Nord (mine)");
+        ui.textChanged(L" Fjord ", false);
+        stage.frame();
+        ui.textChanged(L" Fjord ", true, true);
+        stage.rest();
+        CHECK(stage.controller.settings().theme == "own-fjord");
+        CHECK(stage.controller.active()->name == "Fjord");
+        CHECK(stage.find(L"Cancel") == nullptr);
+
+        // A click elsewhere is no answer yet, the button is.
+        CHECK(stage.click(L"Save as\u2026"));
+        CHECK(ui.textEdit()->text == L"Fjord 2");
+        ui.textChanged(L"Sound", true);
+        stage.rest();
+        CHECK(stage.controller.settings().theme == "own-fjord");
+        CHECK(stage.click(L"Save"));
+        CHECK(stage.controller.settings().theme == "own-sound");
+
+        // Nothing is saved without a name, or after a change of mind.
+        const auto count = stage.controller.library().themes().size();
+        CHECK(stage.click(L"Save as\u2026"));
+        ui.textChanged(L"  ", true, true);
+        stage.rest();
+        CHECK(stage.find(L"Save") != nullptr && !stage.find(L"Save")->enabled);
+        CHECK(stage.click(L"Cancel"));
+        CHECK(stage.find(L"Save") == nullptr);
+        CHECK(stage.click(L"Save as\u2026"));
+        ui.cancelText(); // Escape in the field
+        stage.rest();
+        CHECK(stage.find(L"Save") == nullptr && !ui.wantsEscape());
+        CHECK(stage.click(L"Save as\u2026"));
+        ui.textChanged(L"Other", true);
+        CHECK(ui.wantsEscape());
+        stage.press(VK_ESCAPE); // and outside of it
+        stage.rest();
+        CHECK(stage.find(L"Save") == nullptr);
+        CHECK(stage.click(L"Save as\u2026"));
+        stage.controller.use("dracula");
+        stage.rest();
+        CHECK(stage.find(L"Save") == nullptr);
+        CHECK(stage.controller.library().themes().size() == count);
+    }
+}
+
 TEST(colors_can_be_picked) {
     Stage stage;
     stage.controller.use("modern-dark");
@@ -342,6 +400,24 @@ TEST(search_finds_options_colors_and_themes) {
     stage.window.pages().search(L"dracula");
     stage.rest();
     CHECK(stage.find(L"Dracula") != nullptr);
+    stage.controller.use("dracula");
+    stage.window.pages().search(L"export the theme");
+    CHECK(stage.click(L"Export\u2026"));
+    CHECK(stage.window.pages().takeRequest()->kind == Request::Kind::ExportTheme);
+    stage.window.pages().search(L"load settings");
+    CHECK(stage.click(L"Load\u2026"));
+    CHECK(stage.window.pages().takeRequest()->kind == Request::Kind::ImportSettings);
+    // The name is asked for where it can be seen, even if the page was scrolled down.
+    stage.window.pages().search(L"");
+    stage.rest();
+    stage.press(VK_END);
+    stage.rest();
+    CHECK(stage.find(L"Save as\u2026")->area.y < 0);
+    stage.window.pages().search(L"save the theme");
+    CHECK(stage.click(L"Save as\u2026"));
+    stage.rest();
+    CHECK(stage.window.pages().page() == Page::Themes && stage.window.ui().textEdit());
+    CHECK(stage.find(L"Save") != nullptr && stage.find(L"Save")->area.y > 0);
     stage.window.pages().search(L"qqqq");
     stage.rest();
     CHECK(stage.find(L"Dracula") == nullptr);

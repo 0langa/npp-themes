@@ -259,4 +259,41 @@ std::string serializeSettings(const Settings& settings) {
     return document.dump(2, ' ', false, Json::error_handler_t::replace) + "\n";
 }
 
+std::optional<Backup> parseBackup(std::string_view text) {
+    const Json document = Json::parse(text, nullptr, false, true);
+    if (!document.is_object() || !document.contains("automation") || !document.contains("layouts")) {
+        return std::nullopt;
+    }
+    Backup backup;
+    backup.settings = parseSettings(text);
+    const Reader reader(document);
+    reader.read("options", backup.options);
+    reader.read("dialogFont", backup.dialogFont);
+    for (const auto& [id, entry] : reader.child("themes").items()) {
+        try {
+            Theme theme = parseTheme(entry.dump());
+            theme.id = id;
+            backup.themes.push_back(std::move(theme));
+        } catch (const std::exception&) {
+            continue; // the others may be fine
+        }
+    }
+    return backup;
+}
+
+std::string serializeBackup(const Backup& backup) {
+    Json document = Json::parse(serializeSettings(backup.settings));
+    // These two belong to this computer.
+    document.erase("original");
+    document.erase("welcomed");
+    document["options"] = backup.options;
+    document["dialogFont"] = backup.dialogFont;
+    Json themes = Json::object();
+    for (const auto& theme : backup.themes) {
+        themes[theme.id] = Json::parse(serializeTheme(theme));
+    }
+    document["themes"] = std::move(themes);
+    return document.dump(2, ' ', false, Json::error_handler_t::replace) + "\n";
+}
+
 } // namespace nppthemes

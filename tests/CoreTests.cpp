@@ -334,12 +334,23 @@ TEST(own_themes_are_kept_as_files) {
         CHECK(renamed == "own-my-blue");
         CHECK(!library.rename("dracula", "Not mine", renamed));
         CHECK(!library.remove("dracula"));
+        CHECK(library.save(theme) == "own-dracula-2");
+        CHECK(library.freeName("Dracula 2") == "Dracula 3" && library.freeName("Dracula 4") == "Dracula 4");
+        theme.name = "Classic 1984";
+        CHECK(!library.save(theme).empty() && library.freeName("Classic 1984") == "Classic 1984 2");
+        theme.name = "Dracula";
+        // A name that is too long for a theme file gets shorter, between two letters.
+        for (int i = 0; i < 50; ++i) {
+            theme.name += "\u00E4";
+        }
+        const Theme* saved = library.find(library.save(theme));
+        CHECK(saved != nullptr && saved->name.size() == 75);
     }
     CHECK(writeFile(folder.path() / "broken.json", "{"));
     ThemeLibrary library(builtInThemes(), folder.path());
     CHECK(library.find(id) != nullptr && (*library.find(id))[Slot::Accent] == rgb(0x00ff00));
     CHECK(library.find("own-my-blue") != nullptr);
-    CHECK(library.problems().size() == 1);
+    CHECK(library.problems().size() == 1); // only the broken one
     CHECK(library.remove("own-my-blue"));
     CHECK(!std::filesystem::exists(folder.path() / "my-blue.json"));
     CHECK(library.themes().front().origin == Theme::Origin::User);

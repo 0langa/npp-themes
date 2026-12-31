@@ -12,12 +12,13 @@ Themes for the whole [Notepad++](https://notepad-plus-plus.org) window: text, me
 
 - **46 themes**, 15 of them light, from Dracula, Nord, Catppuccin and Solarized to six made for Notepad++. The themes that come with Notepad++ work for the whole window too.
 - **Imports** themes for Visual Studio Code (`.json`) and Notepad++ (`.xml`). Drop the file on the theme window.
-- **Theme editor** for every color, with undo, a check for colors that are hard to read, and sliders for contrast, colorfulness, brightness and warmth.
+- **Theme editor** for every color, with undo, a check for colors that are hard to read, and sliders for contrast, colorfulness, brightness and warmth. Save your themes under a name and export them to a file.
 - **Title bar and menu in one row**, if you like. Snapping, dragging and the Alt key keep working.
 - **Scroll bars** in theme colors that show where bookmarks, changes and found words are.
 - **All look options in one window**: 55 settings from all over Notepad++'s Preferences, plus font, line spacing, window corners, opacity and more. Searchable, and applied as you click.
 - **Layouts** from Classic to Focus, and your own.
 - **Light and dark by themselves**, following Windows or the clock.
+- **Everything in one file**, to take your settings, themes and layouts to another computer.
 - **A way back.** One click brings back Notepad++'s own colors, another one undoes everything.
 
 ![Four more themes: Paper, Catppuccin Mocha, SynthWave '84 and Solarized Light](docs/images/more-themes.png)

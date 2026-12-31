@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -9,6 +10,7 @@
 #include "core/Color.h"
 #include "core/FrameOptions.h"
 #include "core/StyleFile.h"
+#include "core/Theme.h"
 
 namespace nppthemes {
 
@@ -71,5 +73,17 @@ struct Settings {
 /// JSON at all.
 [[nodiscard]] Settings parseSettings(std::string_view json);
 [[nodiscard]] std::string serializeSettings(const Settings& settings);
+
+/// The settings together with what is kept elsewhere, for another computer.
+struct Backup {
+    Settings settings;
+    std::map<std::string, std::string> options; // ids of `NativeOption`s
+    std::string dialogFont;
+    std::vector<Theme> themes; // the user's own
+};
+
+/// Nothing when the text holds something else, such as a theme.
+[[nodiscard]] std::optional<Backup> parseBackup(std::string_view json);
+[[nodiscard]] std::string serializeBackup(const Backup& backup);
 
 } // namespace nppthemes

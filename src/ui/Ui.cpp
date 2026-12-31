@@ -98,6 +98,7 @@ void Ui::begin(Canvas& canvas, Size size, const UiColors& colors, const Input& i
     popupContent_.reset();
     pendingSection_.clear();
     textEditShown_ = false;
+    nameRowShown_ = false;
     clip_ = {0, 0, size.w, size.h};
     scroll_ = 0;
     setColumn(clip_);
@@ -123,6 +124,10 @@ bool Ui::end() {
     }
     if (textEdit_ && !textEditShown_) {
         textEdit_.reset(); // its field is no longer on display
+    }
+    canceledText_ = 0;
+    if (!nameRowShown_) {
+        nameRow_ = 0;
     }
     if (outer_.released) {
         active_ = 0;
@@ -698,15 +703,23 @@ bool Ui::buttonRow(std::string_view key, std::wstring_view label, std::wstring_v
 
 // ---- Text fields ---------------------------------------------------------------------------------------------------
 
-void Ui::textChanged(const std::wstring& text, bool finished) {
+void Ui::textChanged(const std::wstring& text, bool finished, bool byEnter) {
     if (!textEdit_) {
         return;
     }
     if (finished || textEdit_->live) {
         typed_ = {textEdit_->id, text};
         typedFinished_ = finished;
+        typedByEnter_ = byEnter;
     }
     if (finished) {
+        textEdit_.reset();
+    }
+}
+
+void Ui::cancelText() {
+    if (textEdit_) {
+        canceledText_ = textEdit_->id;
         textEdit_.reset();
     }
 }
@@ -761,6 +774,47 @@ bool Ui::textRow(std::string_view key, std::wstring_view label, std::wstring_vie
     }
     const Rect area = rowBack(id(key) + 11, label, hint, width, true);
     return textField(key, area.inset(rowPadding, 0).rightPart(width).centered(width, 32), L"", value, false);
+}
+
+Ui::NameAnswer Ui::nameRow(std::string_view key, std::wstring_view label, std::wstring_view hint, std::wstring& name,
+                           std::wstring_view accept) {
+    constexpr std::wstring_view cancel = L"Cancel";
+    const float acceptWidth = canvas_->measure(accept, buttonLook).w + 32;
+    const float cancelWidth = canvas_->measure(cancel, buttonLook).w + 24;
+    const float fieldWidth = std::clamp(column_.w * 0.36f, 180.0f, 320.0f);
+    const float width = fieldWidth + 8 + acceptWidth + 4 + cancelWidth;
+    const WidgetId row = id(key);
+    const Rect area = rowBack(row, label, hint, width, true);
+    const Rect controls = area.inset(rowPadding, 0).rightPart(width).centered(width, 32);
+
+    const std::string fieldKey = std::string(key) + ".field";
+    const WidgetId field = id(fieldKey);
+    nameRowShown_ = true;
+    if (std::exchange(nameRow_, row) != row) {
+        focused_ = field;
+        nameRowOpens_ = true;
+        bringIntoView(area);
+    }
+    if (nameRowOpens_ && visible(area)) {
+        nameRowOpens_ = false;
+        textEdit_ = TextEdit{field, {}, name, true};
+    }
+    const bool typed = textField(fieldKey, controls.leftPart(fieldWidth), L"Name", name, true);
+    const auto first = name.find_first_not_of(L' ');
+    const bool blank = first == std::wstring::npos;
+    const Rect acceptArea{controls.x + fieldWidth + 8, controls.y, acceptWidth, controls.h};
+    const bool pressed = button(std::string(key) + ".accept", acceptArea, accept, ButtonLook::Primary, 0, !blank);
+    const bool left = button(std::string(key) + ".cancel", controls.rightPart(cancelWidth), cancel, ButtonLook::Quiet);
+    if (left || canceledText_ == field || input_.key == VK_ESCAPE) {
+        drawAgain();
+        return NameAnswer::Canceled;
+    }
+    if (blank || !(pressed || (typed && typedFinished_ && typedByEnter_))) {
+        return NameAnswer::None;
+    }
+    name = name.substr(first, name.find_last_not_of(L' ') - first + 1);
+    drawAgain();
+    return NameAnswer::Accepted;
 }
 
 // ---- Popups --------------------------------------------------------------------------------------------------------

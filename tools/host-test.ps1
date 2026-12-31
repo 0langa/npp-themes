@@ -52,8 +52,9 @@ function Assert([bool]$Condition, [string]$Message) {
 }
 
 function Invoke-Script([string]$Script) {
-    (Get-Content -LiteralPath (Join-Path $repository "tests\host\$Script.txt") -Encoding utf8) -replace
-        '^place \d+ \d+', "place $Left $Top" | Set-Content -LiteralPath (Join-Path $work 'script.txt') -Encoding ascii
+    $steps = (Get-Content -LiteralPath (Join-Path $repository "tests\host\$Script.txt") -Encoding utf8) -replace
+        '^place \d+ \d+', "place $Left $Top"
+    [System.IO.File]::WriteAllLines((Join-Path $work 'script.txt'), [string[]]$steps) # UTF-8 without a mark
     $log = Join-Path $work 'log.txt'
     Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
     $env:NPPTHEMES_TEST = Join-Path $work 'script.txt'
@@ -115,6 +116,8 @@ if ($first.Count -eq 5) {
 } else {
     $problems.Add("1-first-start: $($first.Count) states instead of 5")
 }
+
+Assert (Test-Path -LiteralPath (Join-Path $app 'plugins\Config\NppThemes\themes\my-dracula.json')) 'Save as: no file'
 
 Write-Host 'Second start'
 $second = @(Invoke-Script '2-restart')

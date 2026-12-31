@@ -35,6 +35,9 @@ class ThemeLibrary {
     /// The text of the style file an imported Notepad++ theme was read from, or nothing.
     [[nodiscard]] std::string baseStyleFile(std::string_view name) const;
 
+    /// The name, with a number if an own theme other than `exceptId` already has it.
+    [[nodiscard]] std::string freeName(const std::string& name, std::string_view exceptId = {}) const;
+
     [[nodiscard]] const std::filesystem::path& folder() const {
         return folder_;
     }
@@ -44,7 +47,6 @@ class ThemeLibrary {
     }
 
   private:
-    [[nodiscard]] std::string freeName(const std::string& name, std::string_view exceptId) const;
     void sort();
 
     std::filesystem::path folder_;

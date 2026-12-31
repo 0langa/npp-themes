@@ -61,7 +61,7 @@ class ThemeWindow {
     void present(HDC dc);
     void requestFrame() const;
     void placeTextEdit();
-    void finishTextEdit(bool keep);
+    void finishTextEdit(bool keep, bool byEnter = false);
     void carryOut(const Request& request);
     void styleFrame() const;
     void setIcons();

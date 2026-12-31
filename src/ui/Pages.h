@@ -17,11 +17,10 @@ struct Request {
     enum class Kind : std::uint8_t {
         ImportTheme,
         ExportTheme,
+        ImportSettings,
         ExportSettings,
         OpenFolder,
         OpenLink,
-        CopyText,
-        PasteTheme,
         Close
     };
     Kind kind{};
@@ -64,6 +63,11 @@ class Pages {
     void themeCard(Ui& ui, const Rect& area, const Theme& theme);
     void originalCard(Ui& ui, const Rect& area);
     void themeMenu(Ui& ui);
+    void saveButton(Ui& ui, const Rect& area);
+    void exportButton(Ui& ui, const Rect& area);
+    void startSaving();
+    void saveRow(Ui& ui);
+    void themeFileRows(Ui& ui);
     void colorHeader(Ui& ui);
     void colorGroup(Ui& ui, ColorGroup group, std::wstring_view title);
     void syntaxGroup(Ui& ui);
@@ -77,10 +81,19 @@ class Pages {
     void dialogRows(Ui& ui);
     void toolbarColorRow(Ui& ui);
     void automaticRows(Ui& ui);
+    void goingBackRows(Ui& ui);
+    void fileRows(Ui& ui);
 
     [[nodiscard]] const std::vector<std::wstring>& fonts();
     const std::vector<std::wstring>& dialogFonts(const std::wstring& current);
     [[nodiscard]] std::vector<Color> suggestions() const;
+
+    /// The theme in use, while it is being saved under a new name.
+    struct Saving {
+        Page page{};
+        std::string theme;
+        std::wstring name;
+    };
 
     Controller& controller_;
     Page page_{Page::Themes};
@@ -88,6 +101,7 @@ class Pages {
     int filter_{};
     int sample_{};
     std::string menuTheme_;
+    std::optional<Saving> saving_;
     bool renaming_{};
     std::vector<std::wstring> fonts_;
     std::vector<std::wstring> dialogFonts_;

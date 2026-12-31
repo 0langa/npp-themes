@@ -22,6 +22,7 @@
 //   click <name>                     clicks a widget of the theme window with the mouse
 //   type <text>                      types into whatever has the focus, letters and digits only
 //   chord <letter>                   presses Ctrl and a letter
+//   key <number>                     presses the key with this virtual-key code
 //   documents                        writes the number of open documents to the log
 //   choose <number>                  selects a radio button of Notepad++'s Preferences, as the user would
 //   resources                        writes the number of Windows objects and the memory in use to the log
@@ -555,6 +556,10 @@ void step(const std::string& line) {
                 script.insert(script.begin() + static_cast<std::ptrdiff_t>(position), "type " + text.substr(1));
             }
         }
+    } else if (action == "key") {
+        int key = 0;
+        words >> key;
+        pressKey(static_cast<char>(key), false);
     } else if (action == "chord") {
         pressKey(rest()[0], true);
         script.insert(script.begin() + static_cast<std::ptrdiff_t>(position), "release");

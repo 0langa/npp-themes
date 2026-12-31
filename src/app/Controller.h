@@ -82,10 +82,14 @@ class Controller {
     void redo();
     /// A new own theme based on another one.
     void duplicate(const std::string& id);
+    /// Keeps the colors on display as a new own theme and uses it.
+    bool saveAs(const std::string& name);
     void rename(const std::string& name);
     void remove(const std::string& id);
+    /// A theme of any kind, or settings.
     void importFile(const std::filesystem::path& file);
     bool importText(std::string_view text, std::string_view name);
+    /// Writes a theme the way it is shown, so with the accent color chosen for all themes.
     [[nodiscard]] bool exportTheme(const std::string& id, const std::filesystem::path& file);
     /// Overall adjustments that are not part of the theme yet.
     [[nodiscard]] const Tuning& tuning() const {
@@ -105,6 +109,7 @@ class Controller {
     void saveLayout(const std::string& name);
     void removeLayout(const std::string& name);
 
+    /// Writes the settings, the options of Notepad++ and the user's own themes into one file. `importFile` reads it.
     [[nodiscard]] bool exportSettings(const std::filesystem::path& file);
 
     // ---- Messages for the user
@@ -129,6 +134,7 @@ class Controller {
     void replaceActive(const Theme& theme);
     void checkAutomation(bool force);
     bool addTheme(Theme theme);
+    void useBackup(Backup backup);
 
     Backend& backend_;
     std::filesystem::path folder_;

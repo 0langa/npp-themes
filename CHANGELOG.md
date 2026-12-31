@@ -8,10 +8,12 @@ A new start. The plugin now colors the whole Notepad++ window, without a modifie
 - The themes installed with Notepad++ work for the whole window
 - Imports Visual Studio Code and Notepad++ themes
 - Theme editor with undo, readability check and overall sliders
+- Own themes can be saved under a name and exported to a file
 - Title bar and menu in one row
 - Scroll bars that show bookmarks, changes and found words
 - 55 look options of Notepad++, font and line spacing in one searchable window
 - Layouts, and light and dark by Windows or by time
+- Settings, own themes and layouts fit into one file for another computer
 - Works with a keyboard and with screen readers
 - Everything can be undone in one click
 - Needs Notepad++ 8.6 or newer

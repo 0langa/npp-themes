@@ -310,6 +310,13 @@ void ThemeWindow::carryOut(const Request& request) {
         }
         break;
     }
+    case Request::Kind::ImportSettings: {
+        const auto file = askForFile(window_, false, {}, {{L"Settings", L"*.json"}});
+        if (!file.empty()) {
+            controller_.importFile(file);
+        }
+        break;
+    }
     case Request::Kind::ExportSettings: {
         const auto file = askForFile(window_, true, L"NppThemes settings.json", {{L"Settings", L"*.json"}});
         if (!file.empty()) {
@@ -320,9 +327,6 @@ void ThemeWindow::carryOut(const Request& request) {
     case Request::Kind::OpenFolder:
     case Request::Kind::OpenLink:
         ::ShellExecuteW(window_, L"open", request.text.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-        break;
-    case Request::Kind::CopyText:
-    case Request::Kind::PasteTheme:
         break;
     case Request::Kind::Close:
         hide();
@@ -378,7 +382,7 @@ void ThemeWindow::placeTextEdit() {
     }
 }
 
-void ThemeWindow::finishTextEdit(bool keep) {
+void ThemeWindow::finishTextEdit(bool keep, bool byEnter) {
     const HWND edit = std::exchange(edit_, nullptr);
     if (edit == nullptr) {
         return;
@@ -386,7 +390,7 @@ void ThemeWindow::finishTextEdit(bool keep) {
     if (keep) {
         std::wstring text(static_cast<std::size_t>(::GetWindowTextLengthW(edit)) + 1, L'\0');
         text.resize(static_cast<std::size_t>(::GetWindowTextW(edit, text.data(), static_cast<int>(text.size()))));
-        ui_.textChanged(text, true);
+        ui_.textChanged(text, true, byEnter);
     }
     const bool hadFocus = ::GetFocus() == edit;
     ::DestroyWindow(edit);
@@ -404,7 +408,7 @@ LRESULT CALLBACK ThemeWindow::editProcedure(HWND edit, UINT message, WPARAM wPar
         return DLGC_WANTALLKEYS | DLGC_WANTCHARS | DLGC_HASSETSEL;
     case WM_KEYDOWN:
         if (wParam == VK_RETURN || wParam == VK_TAB) {
-            ::PostMessageW(self.window_, editDoneMessage, TRUE, wParam == VK_TAB ? VK_TAB : 0);
+            ::PostMessageW(self.window_, editDoneMessage, TRUE, static_cast<LPARAM>(wParam));
             return 0;
         }
         if (wParam == VK_ESCAPE) {
@@ -568,7 +572,7 @@ LRESULT ThemeWindow::onMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     case WM_KEYDOWN:
         input_.shift = ::GetKeyState(VK_SHIFT) < 0;
         input_.control = ::GetKeyState(VK_CONTROL) < 0;
-        if (wParam == VK_ESCAPE && !ui_.popupOpen()) {
+        if (wParam == VK_ESCAPE && !ui_.wantsEscape()) {
             hide();
             return 0;
         }
@@ -615,10 +619,10 @@ LRESULT ThemeWindow::onMessage(UINT message, WPARAM wParam, LPARAM lParam) {
             if (!keep) {
                 ui_.cancelText();
             }
-            finishTextEdit(keep);
-            if (lParam != 0) {
+            finishTextEdit(keep, lParam == VK_RETURN);
+            if (lParam == VK_TAB) {
                 input_.shift = ::GetKeyState(VK_SHIFT) < 0;
-                input_.key = static_cast<int>(lParam);
+                input_.key = VK_TAB;
             }
             frame();
         }

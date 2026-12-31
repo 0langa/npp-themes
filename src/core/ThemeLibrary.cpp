@@ -1,6 +1,7 @@
 #include "core/ThemeLibrary.h"
 
 #include <algorithm>
+#include <charconv>
 #include <exception>
 #include <system_error>
 #include <utility>
@@ -26,6 +27,18 @@ namespace {
 /// Own themes have their own space of ids, so that an own "Dracula" can exist beside the built-in one.
 [[nodiscard]] std::string ownId(std::string_view name) {
     return "own-" + makeThemeId(name);
+}
+
+/// Shortens a name that could not be read again, without tearing a letter apart. Leaves room for a number.
+[[nodiscard]] std::string fittingName(std::string name) {
+    std::size_t length = longestThemeName - 4;
+    if (name.size() > length) {
+        while (length > 0 && (static_cast<unsigned char>(name[length]) & 0xC0) == 0x80) {
+            --length;
+        }
+        name.resize(length);
+    }
+    return name;
 }
 
 } // namespace
@@ -80,13 +93,24 @@ const Theme* ThemeLibrary::find(std::string_view id) const {
 }
 
 std::string ThemeLibrary::freeName(const std::string& name, std::string_view exceptId) const {
+    // After "Nord 2" comes "Nord 3" and not "Nord 2 2".
+    std::string base = name;
+    int number = 1;
+    const auto space = name.rfind(' ');
+    if (space != std::string::npos && space > 0 && name.size() - space <= 3) {
+        const char* end = name.data() + name.size();
+        if (int found = 0; std::from_chars(name.data() + space + 1, end, found).ptr == end && found > 0) {
+            base.resize(space);
+            number = found;
+        }
+    }
     std::string candidate = name;
-    for (int number = 2;; ++number) {
+    while (true) {
         const auto id = ownId(candidate);
         if (id == exceptId || find(id) == nullptr) {
             return candidate;
         }
-        candidate = name + " " + std::to_string(number);
+        candidate = base + " " + std::to_string(++number);
     }
 }
 
@@ -94,7 +118,7 @@ std::string ThemeLibrary::save(Theme theme) {
     const Theme* existing = theme.origin == Theme::Origin::User ? find(theme.id) : nullptr;
     theme.origin = Theme::Origin::User;
     if (existing == nullptr) {
-        theme.name = freeName(theme.name, {});
+        theme.name = freeName(fittingName(theme.name));
         theme.id = ownId(theme.name);
         theme.file = folder_ / (fromUtf8(makeThemeId(theme.name)) + L".json");
     } else {
@@ -123,12 +147,12 @@ void ThemeLibrary::update(const Theme& theme) {
 
 bool ThemeLibrary::rename(std::string_view id, std::string_view name, std::string& newId) {
     const Theme* existing = find(id);
-    if (existing == nullptr || existing->origin != Theme::Origin::User || name.empty() || name.size() > 80) {
+    if (existing == nullptr || existing->origin != Theme::Origin::User || name.empty()) {
         return false;
     }
     Theme renamed = *existing;
     const auto oldFile = renamed.file;
-    renamed.name = freeName(std::string(name), id);
+    renamed.name = freeName(fittingName(std::string(name)), id);
     renamed.id = ownId(renamed.name);
     renamed.file = folder_ / (fromUtf8(makeThemeId(renamed.name)) + L".json");
     if (!writeFile(renamed.file, serializeTheme(renamed))) {
