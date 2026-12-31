@@ -5,19 +5,17 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <functional>
 #include <stdexcept>
 #include <string>
-#include <thread>
 #include <vector>
 
-#include <objbase.h>
 #include <ole2.h>
 #include <oleacc.h>
 #include <uiautomation.h>
 #include <wrl/client.h>
 
 #include "Check.h"
+#include "HiddenDesktop.h"
 #include "StandIn.h"
 #include "core/BuiltInThemes.h"
 #include "ui/Accessibility.h"
@@ -27,28 +25,8 @@ namespace nppthemes {
 namespace {
 
 using Microsoft::WRL::ComPtr;
+using testing::onHiddenDesktop;
 using Clock = std::chrono::steady_clock;
-
-/// Runs a test on a desktop of its own, where its windows neither show up nor take the keyboard from anyone.
-void onHiddenDesktop(const std::function<void()>& run) {
-    std::thread([&run] {
-        const auto name = L"nppthemes-tests-" + std::to_wstring(::GetCurrentProcessId());
-        const HDESK desktop = ::CreateDesktopW(name.c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
-        const bool ready = desktop != nullptr && ::SetThreadDesktop(desktop) != FALSE;
-        BYTE noKeys[256]{};
-        ::SetKeyboardState(noKeys); // a new thread starts with the keys that someone at this PC is holding down
-        CHECK(ready);
-        if (ready && SUCCEEDED(::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
-            try {
-                run();
-            } catch (const std::exception& error) {
-                std::cout << error.what() << '\n';
-                ++testing::failures;
-            }
-            ::CoUninitialize();
-        }
-    }).join();
-}
 
 struct OpenWindow {
     testing::TemporaryFolder folder;

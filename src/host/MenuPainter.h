@@ -28,7 +28,7 @@ class MenuPainter {
     /// Handles the menu messages of a window that opens menus. Empty when the message is not about them.
     [[nodiscard]] std::optional<LRESULT> handle(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 
-    /// Colors the frame of a menu window that is about to appear.
+    /// Colors the frame of a menu window that has just appeared, and draws its entries if Windows could not.
     void styleMenuWindow(HWND menuWindow) const;
 
   private:
@@ -40,13 +40,18 @@ class MenuPainter {
         bool separator{};
         bool submenu{};
         bool radio{};
+        bool isDefault{};
         HBITMAP picture{};
         UINT originalType{};
         ULONG_PTR originalData{};
     };
-    using Items = std::vector<std::unique_ptr<Item>>;
+    struct OpenMenu {
+        std::vector<std::unique_ptr<Item>> items;
+        HWND owner{};
+        bool drawn{};
+    };
 
-    void takeOver(HMENU menu);
+    void takeOver(HWND owner, HMENU menu);
     void giveBack(HMENU menu);
     [[nodiscard]] bool measure(HWND window, MEASUREITEMSTRUCT& request);
     [[nodiscard]] bool draw(const DRAWITEMSTRUCT& request);
@@ -54,7 +59,7 @@ class MenuPainter {
     [[nodiscard]] static std::optional<LRESULT> chooseByLetter(HMENU menu, wchar_t letter);
 
     const Palette* palette_{};
-    std::unordered_map<HMENU, Items> open_;
+    std::unordered_map<HMENU, OpenMenu> open_;
     HBRUSH background_{};
     Canvas canvas_;
     float scale_{1.0f};

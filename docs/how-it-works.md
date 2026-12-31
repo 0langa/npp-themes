@@ -23,6 +23,8 @@ Light themes use the same twelve colors, so dark mode stays on for them as well.
 
 All of it is taken away again before Notepad++ closes and when a theme is turned off.
 
+Menus have one more problem. Before Windows fades a menu in, it has the entries drawn into a device context that all programs share. If any program deletes that context by mistake, menus open white in every program until Windows is restarted, and an entry only appears when the mouse is over it. `MenuPainter` notices a menu that opened without having been drawn, and has it drawn once more without the fade.
+
 ## Styles of 90 languages
 
 A theme names 26 roles such as keyword, string or tag. `StyleMap` assigns each of the 1,774 styles in Notepad++'s `stylers.model.xml` to a role by its name, including styles that later versions may add. The model of the installed version is read each time, so a new language gets its colors without an update of the plugin.

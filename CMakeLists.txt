@@ -117,13 +117,14 @@ if(BUILD_TESTING)
         tests/ControllerTests.cpp
         tests/CoreTests.cpp
         tests/Logo.rc
+        tests/MenuTests.cpp
         tests/UiTests.cpp
         tests/WindowTests.cpp
     )
     nppthemes_target(unit-tests)
     target_include_directories(unit-tests PRIVATE tests)
     target_compile_definitions(unit-tests PRIVATE NPPTHEMES_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
-    target_link_libraries(unit-tests PRIVATE NppThemesUi oleacc)
+    target_link_libraries(unit-tests PRIVATE NppThemesHost)
     foreach(part RANGE 1 4) # for `ctest --parallel`
         add_test(NAME unit-${part} COMMAND unit-tests ${part}/4)
     endforeach()
