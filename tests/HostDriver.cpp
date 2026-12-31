@@ -1,0 +1,360 @@
+// A second plugin for tests in a real Notepad++. It runs inside the process, follows a script and writes down what it
+// sees. The environment variable NPPTHEMES_TEST names the script; without it the plugin does nothing.
+//
+//   place <x> <y> <width> <height>   moves the main window without activating it
+//   wait <milliseconds>
+//   run <text>                       chooses the command of NppThemes whose name contains the text
+//   command <id>                     chooses a command of Notepad++
+//   open <file>                      opens a file
+//   keymenu <letter>                 opens a menu as Alt and the letter do
+//   endmenu                          closes it
+//   syscommand <number>              for example 61488 to maximize
+//   click <x> <y>                    clicks into the theme window (in units of 1/96 inch)
+//   key <virtual key>                presses a key in the theme window
+//   picture <main|menu|themes|dialog> <file>   lets the window draw itself into a file
+//   screen <main|menu|themes|dialog> <file>    copies what is on the screen
+//   menubar                          writes the names in the menu bar to the log
+//   state                            writes colors, modes and window measures to the log
+//   options                          changes every option there and back and logs what did not work
+//   close <menu|themes|dialog>       closes a window
+//   exit                             closes Notepad++
+
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <windows.h>
+
+#include "PluginInterface.h"
+#include "Png.h"
+#include "core/Files.h"
+#include "host/Host.h"
+#include "host/HostDialogs.h"
+#include "host/NativeOptions.h"
+#include "ui/Canvas.h"
+
+namespace {
+
+using namespace nppthemes;
+
+Host host;
+std::array<FuncItem, 1> commands{};
+std::vector<std::string> script;
+std::size_t position = 0;
+std::ofstream logFile;
+std::filesystem::path folder;
+double pauseUntil = 0;
+bool stepping = false;
+
+[[nodiscard]] double now() {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void note(const std::string& text) {
+    logFile << text << std::endl;
+}
+
+struct Search {
+    const wchar_t* className;
+    HWND found;
+};
+
+[[nodiscard]] HWND findWindow(const wchar_t* className) {
+    Search search{className, nullptr};
+    ::EnumThreadWindows(
+        ::GetCurrentThreadId(),
+        [](HWND window, LPARAM parameter) -> BOOL {
+            auto& wanted = *reinterpret_cast<Search*>(parameter);
+            wchar_t name[64]{};
+            ::GetClassNameW(window, name, 64);
+            if (::IsWindowVisible(window) && ::wcscmp(name, wanted.className) == 0) {
+                wanted.found = window;
+            }
+            return wanted.found == nullptr;
+        },
+        reinterpret_cast<LPARAM>(&search));
+    return search.found;
+}
+
+void takePicture(HWND window, const std::filesystem::path& file, bool fromScreen) {
+    RECT area{};
+    if (window == nullptr || !::GetWindowRect(window, &area)) {
+        note("no window for " + file.filename().string());
+        return;
+    }
+    BackBuffer buffer;
+    const HDC screen = ::GetDC(nullptr);
+    const HDC target = buffer.prepare(screen, area.right - area.left, area.bottom - area.top);
+    if (fromScreen) {
+        ::BitBlt(target, 0, 0, buffer.width(), buffer.height(), screen, area.left, area.top, SRCCOPY | CAPTUREBLT);
+    } else {
+        constexpr UINT fullContent = 2; // PW_RENDERFULLCONTENT
+        ::PrintWindow(window, target, fullContent);
+    }
+    ::GdiFlush();
+    ::ReleaseDC(nullptr, screen);
+    if (!testing::writePng(buffer.pixels(), buffer.width(), buffer.height(), file)) {
+        note("could not write " + file.string());
+    }
+}
+
+/// Finds a command of NppThemes in the Plugins menu.
+[[nodiscard]] UINT findCommand(HMENU menu, const std::wstring& text, bool inside) {
+    for (int i = 0; i < ::GetMenuItemCount(menu); ++i) {
+        wchar_t label[256]{};
+        ::GetMenuStringW(menu, static_cast<UINT>(i), label, 256, MF_BYPOSITION);
+        const std::wstring_view name(label);
+        if (const HMENU sub = ::GetSubMenu(menu, i)) {
+            if (const UINT found = findCommand(sub, text, inside || name.starts_with(L"NppThemes"))) {
+                return found;
+            }
+        } else if (inside && name.find(text) != std::wstring_view::npos) {
+            return ::GetMenuItemID(menu, i);
+        }
+    }
+    return 0;
+}
+
+void writeState() {
+    const HWND window = host.window();
+    std::ostringstream line;
+    line << "state dark=" << host.darkMode() << " version=" << host.version() << " colors=";
+    if (const auto colors = host.colors()) {
+        for (const Color color : *colors) {
+            line << toHex(color);
+        }
+    }
+    const auto color = [](LRESULT value) { return toHex(fromColorRef(static_cast<std::uint32_t>(value))); };
+    line << " text=" << color(host.send(NPPM_GETEDITORDEFAULTFOREGROUNDCOLOR))
+         << " background=" << color(host.send(NPPM_GETEDITORDEFAULTBACKGROUNDCOLOR));
+    RECT outer{};
+    RECT inner{};
+    ::GetWindowRect(window, &outer);
+    ::GetClientRect(window, &inner);
+    POINT origin{};
+    ::ClientToScreen(window, &origin);
+    line << " window=" << outer.left << "," << outer.top << "," << outer.right << "," << outer.bottom
+         << " client=" << origin.x << "," << origin.y << "," << inner.right << "," << inner.bottom
+         << " menu=" << (::GetMenu(window) != nullptr) << " zoomed=" << ::IsZoomed(window) << " style=" << std::hex
+         << ::GetWindowLongPtrW(window, GWL_STYLE);
+    note(line.str());
+}
+
+/// Every option has to accept another value and its old one.
+void tryOptions() {
+    HostDialogs dialogs(host);
+    NativeOptions options(dialogs);
+    int missing = 0;
+    int failed = 0;
+    const auto before = options.snapshot();
+    for (const auto& option : nativeOptions()) {
+        const std::string id(option.id);
+        if (option.kind == NativeOption::Kind::Text) {
+            const auto old = options.text(option);
+            if (!old) {
+                note("option missing: " + id);
+                ++missing;
+                continue;
+            }
+            options.setText(option, L"72");
+            if (options.text(option) != L"72") {
+                note("option failed: " + id);
+                ++failed;
+            }
+            options.setText(option, *old);
+            continue;
+        }
+        const auto old = options.value(option);
+        if (!old) {
+            note("option missing: " + id);
+            ++missing;
+            continue;
+        }
+        const int other = option.kind == NativeOption::Kind::Toggle ? 1 - *old
+                          : option.kind == NativeOption::Kind::Number
+                              ? (*old == option.maximum ? option.minimum : option.maximum)
+                          : *old == 0 ? 1
+                                      : 0;
+        options.setValue(option, other);
+        const auto changed = options.value(option);
+        options.setValue(option, *old);
+        const auto back = options.value(option);
+        if (changed != other || back != old) {
+            note("option failed: " + id + " wanted " + std::to_string(other) + ", got " +
+                 std::to_string(changed.value_or(-1)) + ", then " + std::to_string(back.value_or(-1)));
+            ++failed;
+        }
+    }
+    const auto after = options.snapshot();
+    for (const auto& [id, value] : before) {
+        const auto found = after.find(id);
+        if (found == after.end() || found->second != value) {
+            note("option not restored: " + id);
+            ++failed;
+        }
+    }
+    note("options total=" + std::to_string(nativeOptions().size()) + " missing=" + std::to_string(missing) +
+         " failed=" + std::to_string(failed));
+}
+
+void step(const std::string& line) {
+    std::istringstream words(line);
+    std::string action;
+    words >> action;
+    const auto rest = [&words] {
+        std::string text;
+        std::getline(words >> std::ws, text);
+        return text;
+    };
+    const HWND window = host.window();
+    if (action == "place") {
+        int x = 0, y = 0, width = 0, height = 0;
+        words >> x >> y >> width >> height;
+        ::ShowWindow(window, SW_SHOWNOACTIVATE);
+        ::SetWindowPos(window, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+    } else if (action == "wait") {
+        double time = 0;
+        words >> time;
+        pauseUntil = now() + time;
+    } else if (action == "run") {
+        const auto text = fromUtf8(rest());
+        const UINT id = findCommand(host.mainMenu(), text, false);
+        const double started = now();
+        if (id == 0) {
+            note("no command " + toUtf8(text));
+        } else {
+            host.send(WM_COMMAND, id);
+            note("ran " + toUtf8(text) + " in " + std::to_string(static_cast<int>(now() - started)) + " ms");
+        }
+    } else if (action == "command") {
+        int id = 0;
+        words >> id;
+        ::PostMessageW(window, WM_COMMAND, static_cast<WPARAM>(id), 0);
+    } else if (action == "open") {
+        const auto file = fromUtf8(rest());
+        host.send(NPPM_DOOPEN, 0, reinterpret_cast<LPARAM>(file.c_str()));
+    } else if (action == "keymenu") {
+        const auto letter = rest();
+        ::PostMessageW(window, WM_SYSCOMMAND, SC_KEYMENU, letter.empty() ? 0 : letter[0]);
+    } else if (action == "endmenu") {
+        ::EndMenu();
+    } else if (action == "syscommand") {
+        unsigned id = 0;
+        words >> id;
+        ::PostMessageW(window, WM_SYSCOMMAND, id, 0);
+    } else if (action == "click") {
+        float x = 0, y = 0;
+        words >> x >> y;
+        const HWND themes = findWindow(L"NppThemesWindow");
+        const float scale = static_cast<float>(::GetDpiForWindow(themes)) / 96.0f;
+        const LPARAM at = MAKELPARAM(static_cast<int>(x * scale), static_cast<int>(y * scale));
+        ::SendMessageW(themes, WM_MOUSEMOVE, 0, at);
+        ::SendMessageW(themes, WM_LBUTTONDOWN, MK_LBUTTON, at);
+        const double started = now();
+        ::SendMessageW(themes, WM_LBUTTONUP, 0, at);
+        note("click took " + std::to_string(static_cast<int>(now() - started)) + " ms");
+    } else if (action == "key") {
+        int key = 0;
+        words >> key;
+        ::SendMessageW(findWindow(L"NppThemesWindow"), WM_KEYDOWN, static_cast<WPARAM>(key), 0);
+    } else if (action == "menubar") {
+        const HMENU menu = host.mainMenu();
+        for (int i = 0; i < ::GetMenuItemCount(menu); ++i) {
+            wchar_t label[128]{};
+            ::GetMenuStringW(menu, static_cast<UINT>(i), label, 128, MF_BYPOSITION);
+            std::ostringstream entry;
+            entry << "menu " << i << " id=" << ::GetMenuItemID(menu, i) << " " << toUtf8(label) << " (" << std::hex;
+            for (const wchar_t* c = label; *c != 0; ++c) {
+                entry << " " << static_cast<int>(*c);
+            }
+            note(entry.str() + " )");
+        }
+    } else if (action == "picture" || action == "screen") {
+        std::string what;
+        words >> what;
+        const HWND target = what == "main"     ? window
+                            : what == "menu"   ? findWindow(L"#32768")
+                            : what == "themes" ? findWindow(L"NppThemesWindow")
+                                               : findWindow(L"#32770");
+        takePicture(target, folder / fromUtf8(rest()), action == "screen");
+    } else if (action == "close") {
+        const auto what = rest();
+        ::PostMessageW(findWindow(what == "themes" ? L"NppThemesWindow" : L"#32770"), WM_CLOSE, 0, 0);
+    } else if (action == "state") {
+        writeState();
+    } else if (action == "options") {
+        tryOptions();
+    } else if (action == "exit") {
+        note("done");
+        ::PostMessageW(window, WM_CLOSE, 0, 0);
+    } else if (!action.empty() && action[0] != '#') {
+        note("unknown step: " + line);
+    }
+}
+
+void CALLBACK onTimer(HWND, UINT, UINT_PTR timer, DWORD) {
+    if (stepping || now() < pauseUntil) {
+        return;
+    }
+    if (position >= script.size()) {
+        ::KillTimer(nullptr, timer);
+        return;
+    }
+    stepping = true;
+    step(script[position++]);
+    stepping = false;
+}
+
+void begin() {
+    wchar_t path[1024]{};
+    if (::GetEnvironmentVariableW(L"NPPTHEMES_TEST", path, 1024) == 0) {
+        return;
+    }
+    folder = std::filesystem::path(path).parent_path();
+    std::ifstream input{std::filesystem::path(path)};
+    for (std::string line; std::getline(input, line);) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
+            line.pop_back();
+        }
+        script.push_back(line);
+    }
+    logFile.open(folder / L"log.txt", std::ios::trunc);
+    note("started");
+    (void)::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    ::SetTimer(nullptr, 0, 40, onTimer);
+}
+
+} // namespace
+
+BOOL APIENTRY DllMain(HMODULE, DWORD, LPVOID) {
+    return TRUE;
+}
+
+extern "C" __declspec(dllexport) void setInfo(NppData data) {
+    host.attach(data);
+    ::wcscpy_s(commands[0]._itemName, L"Run the script");
+    commands[0]._pFunc = [] {};
+}
+extern "C" __declspec(dllexport) const wchar_t* getName() {
+    return L"HostDriver";
+}
+extern "C" __declspec(dllexport) FuncItem* getFuncsArray(int* count) {
+    *count = static_cast<int>(commands.size());
+    return commands.data();
+}
+extern "C" __declspec(dllexport) void beNotified(SCNotification* notification) {
+    if (notification->nmhdr.code == NPPN_READY) {
+        begin();
+    }
+}
+extern "C" __declspec(dllexport) LRESULT messageProc(UINT, WPARAM, LPARAM) {
+    return TRUE;
+}
+extern "C" __declspec(dllexport) BOOL isUnicode() {
+    return TRUE;
+}

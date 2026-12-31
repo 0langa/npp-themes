@@ -1,0 +1,84 @@
+#pragma once
+
+#include <map>
+#include <optional>
+#include <string>
+
+#include "app/Backend.h"
+#include "host/Host.h"
+#include "host/HostDialogs.h"
+#include "host/NativeOptions.h"
+#include "host/WindowStyle.h"
+
+namespace nppthemes {
+
+/// Gives the running Notepad++ its look.
+class NppBackend : public Backend {
+  public:
+    explicit NppBackend(const Host& host);
+
+    void start(HINSTANCE module);
+    void stop();
+    /// Makes sure that Notepad++ lists the plugin's style file. Has to be called while Notepad++ loads its plugins.
+    void prepareStyleFile() const;
+    /// Opens the hidden dialogs now, so that the first change does not have to wait for them.
+    void warmUp();
+    /// A document came to the front or changed its language.
+    void documentChanged();
+    /// Notepad++ has redrawn itself.
+    void darkModeChanged();
+
+    [[nodiscard]] WindowStyle& windowStyle() {
+        return windowStyle_;
+    }
+
+    [[nodiscard]] std::string apply(const Look& look) override;
+    [[nodiscard]] Values captureColors() override;
+    [[nodiscard]] Values captureOptions() override;
+    [[nodiscard]] std::string restore(const Values& original, bool everything) override;
+
+    [[nodiscard]] std::optional<int> option(const NativeOption& option) override;
+    bool setOption(const NativeOption& option, int value) override;
+    [[nodiscard]] std::optional<std::wstring> optionText(const NativeOption& option) override;
+    bool setOptionText(const NativeOption& option, const std::wstring& value) override;
+    [[nodiscard]] Values options() override;
+    void setOptions(const Values& values) override;
+    [[nodiscard]] std::optional<std::wstring> dialogFont() override;
+    bool setDialogFont(const std::wstring& family) override;
+
+    [[nodiscard]] bool restartNeeded() override;
+    [[nodiscard]] bool canColorToolbar() override;
+    [[nodiscard]] bool editorIsDark() override;
+    [[nodiscard]] bool windowsIsDark() override;
+    [[nodiscard]] Color windowsAccent() override;
+    [[nodiscard]] int minutesOfDay() override;
+    [[nodiscard]] std::vector<std::filesystem::path> installedThemeFolders() override;
+    [[nodiscard]] std::wstring versionText() override;
+
+  private:
+    [[nodiscard]] std::filesystem::path styleFile() const;
+    [[nodiscard]] std::filesystem::path styleModel() const;
+    [[nodiscard]] std::filesystem::path styleFileNamed(const std::wstring& name) const;
+    [[nodiscard]] bool alreadyApplied(const HostColors& colors, const Palette& palette) const;
+    [[nodiscard]] std::string writeStyleFile(const Look& look, bool& changed);
+    void applyToolbar(ToolbarIcons icons, Color color);
+    void spaceLines() const;
+    void adaptOwnLanguage(HWND editor) const;
+
+    const Host& host_;
+    HostDialogs dialogs_;
+    NativeOptions natives_;
+    WindowStyle windowStyle_;
+
+    Palette palette_{};
+    bool active_{};
+    int lineSpacing_{};
+    bool adaptOwnLanguages_{};
+    std::string writtenStyles_;
+    std::wstring stylesToCarryOver_; // the style file in use before the plugin's own
+    std::optional<std::pair<ToolbarIcons, Color>> toolbar_;
+    std::map<std::string, int> valuesAtStart_; // of the options that need a restart
+    std::optional<std::wstring> dialogFontAtStart_;
+};
+
+} // namespace nppthemes
