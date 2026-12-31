@@ -206,6 +206,11 @@ class Element : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IRawElementPr
         return S_OK;
     }
     IFACEMETHODIMP SetFocus() override {
+        const auto* widget = info();
+        if (widget == nullptr || !widget->focusable || !state_->perform) {
+            return UIA_E_ELEMENTNOTAVAILABLE;
+        }
+        state_->perform({.id = id_, .onlyFocus = true});
         return S_OK;
     }
     IFACEMETHODIMP get_FragmentRoot(IRawElementProviderFragmentRoot** root) override;

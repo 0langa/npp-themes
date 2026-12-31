@@ -84,6 +84,7 @@ class ThemeWindow {
     HICON largeIcon_{};
     float scale_{1.0f};
     bool inFrame_{};
+    bool missedFrame_{}; // asked for while another one was being drawn
     bool shownOnce_{};
     bool tracking_{};
     Color frameColor_{};

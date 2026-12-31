@@ -89,6 +89,7 @@ class Ui {
     struct Action {
         WidgetId id{};
         std::optional<float> number{};
+        bool onlyFocus{}; // goes there without pressing it
     };
     struct TextEdit {
         WidgetId id{};
@@ -248,6 +249,10 @@ class Ui {
         std::function<void(const Rect&)> draw;
     };
 
+    /// Something changed after parts of this frame were drawn, so another one has to follow.
+    void drawAgain() {
+        animating_ = true;
+    }
     Interaction interact(WidgetId id, const Rect& area, bool enabled = true);
     WidgetInfo& describe(WidgetId id, WidgetRole role, const Rect& area, std::wstring_view name);
     void focusRing(const Rect& area, float radius, bool focused);
@@ -263,6 +268,8 @@ class Ui {
     void drawColorPicker(const Rect& area, WidgetId id, Color value, std::span<const Color> suggestions);
     [[nodiscard]] bool popupKey(int key);
     void moveFocus(int direction);
+    /// Scrolls the page so far that `area` can be seen.
+    void bringIntoView(const Rect& area);
 
     Canvas* canvas_{};
     UiColors colors_{};

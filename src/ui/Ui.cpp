@@ -152,15 +152,20 @@ void Ui::moveFocus(int direction) {
                                              : (static_cast<int>(current - order.begin()) + direction + count) % count;
     const WidgetInfo& next = *order[static_cast<std::size_t>(index)];
     focused_ = next.id;
-    // Bring it into view.
-    if (scrollView_.h > 0 && next.area.x >= scrollView_.x && !scrolls_.empty()) {
-        for (auto& [key, scroll] : scrolls_) {
-            if (next.area.y < scrollView_.y + 12) {
-                scroll.target += next.area.y - scrollView_.y - 60;
-            } else if (next.area.bottom() > scrollView_.bottom() - 12) {
-                scroll.target += next.area.bottom() - scrollView_.bottom() + 60;
-            }
-        }
+    bringIntoView(next.area);
+}
+
+void Ui::bringIntoView(const Rect& area) {
+    const auto scroll = scrolls_.find(scroll_);
+    if (scroll == scrolls_.end() || area.x < scrollView_.x) {
+        return;
+    }
+    if (area.y < scrollView_.y + 12) {
+        scroll->second.target += area.y - scrollView_.y - 60;
+        drawAgain();
+    } else if (area.bottom() > scrollView_.bottom() - 12) {
+        scroll->second.target += area.bottom() - scrollView_.bottom() + 60;
+        drawAgain();
     }
 }
 
@@ -194,14 +199,26 @@ Ui::Interaction Ui::interact(WidgetId key, const Rect& area, bool enabled) {
     if (result.active && input_.released) {
         result.clicked = result.hot;
     }
+    if (enabled && action_ && action_->id == key) {
+        if (popup_ == 0) {
+            bringIntoView(area);
+        }
+        if (action_->onlyFocus) {
+            focused_ = key;
+            keyboardUsed_ = true;
+            action_.reset();
+        } else if (!action_->number) {
+            result.clicked = true;
+            action_.reset();
+        }
+    }
     result.focused = focused_ == key;
     if (enabled && result.focused && (input_.key == VK_RETURN || input_.key == VK_SPACE)) {
         result.clicked = true;
         input_.key = 0;
     }
-    if (enabled && action_ && action_->id == key && !action_->number) {
-        result.clicked = true;
-        action_.reset();
+    if (result.clicked) {
+        drawAgain();
     }
     handCursor_ = handCursor_ || result.hot;
     return result;
@@ -585,7 +602,11 @@ bool Ui::slide(WidgetId widget, const Rect& track, const Rect& reach, int& value
         value = limited(static_cast<int>(*action_->number));
         action_.reset();
     }
-    return value != before;
+    if (value == before) {
+        return false;
+    }
+    drawAgain();
+    return true;
 }
 
 void Ui::drawTrack(const Rect& track, WidgetId widget, float part, float origin, bool hot) {
@@ -727,6 +748,7 @@ bool Ui::textField(std::string_view key, const Rect& area, std::wstring_view pla
         const bool changed = value != typed_->second;
         value = typed_->second;
         typed_.reset();
+        drawAgain();
         return changed || typedFinished_;
     }
     return false;
@@ -808,6 +830,7 @@ bool Ui::listRow(std::string_view key, std::wstring_view label, std::wstring_vie
     if (chosen_ && chosen_->first == widget) {
         const int choice = chosen_->second;
         chosen_.reset();
+        drawAgain();
         if (choice != selected) {
             selected = choice;
             return true;
@@ -841,9 +864,11 @@ void Ui::drawList(const Rect& area, WidgetId widget, std::span<const std::wstrin
         if (time_ - popupTypedAt_ > 1.0) {
             popupTyped_.clear();
         }
-        popupTypedAt_ = time_;
-        popupTyped_ += static_cast<wchar_t>(std::towlower(input_.letter));
-        for (int i = 0; i < count; ++i) {
+        if (input_.letter != L' ' || !popupTyped_.empty()) { // the first space only opened the list
+            popupTypedAt_ = time_;
+            popupTyped_ += static_cast<wchar_t>(std::towlower(input_.letter));
+        }
+        for (int i = 0; i < count && !popupTyped_.empty(); ++i) {
             if (lower(texts[static_cast<std::size_t>(i)]).starts_with(popupTyped_)) {
                 popupIndex_ = i;
                 reveal();
@@ -919,6 +944,7 @@ std::optional<int> Ui::menuResult(std::string_view key) {
     if (chosen_ && chosen_->first == widget) {
         const int choice = chosen_->second;
         chosen_.reset();
+        drawAgain();
         return choice;
     }
     return std::nullopt;
@@ -967,6 +993,7 @@ bool Ui::colorCell(std::string_view key, const Rect& area, std::wstring_view lab
     if (picked_ && picked_->first == widget) {
         const Color choice = picked_->second;
         picked_.reset();
+        drawAgain();
         if (choice != value) {
             value = choice;
             return true;

@@ -125,6 +125,92 @@ TEST(lists_open_and_close) {
     CHECK(!stage.window.ui().popupOpen());
 }
 
+TEST(what_a_screen_reader_uses_comes_into_view) {
+    Stage stage;
+    stage.window.pages().show(Page::Colors);
+    stage.rest();
+    const auto place = [&stage](std::wstring_view name) {
+        const auto* widget = stage.find(name);
+        return widget != nullptr ? widget->area : Rect{};
+    };
+    const float colorsBefore = stage.window.ui().widgets().back().area.y;
+    stage.window.pages().show(Page::Window);
+    stage.rest();
+    CHECK(place(L"Font in dialogs").y > 760);
+    stage.window.ui().perform({.id = stage.find(L"Font in dialogs")->id, .onlyFocus = true});
+    stage.rest();
+    CHECK(place(L"Font in dialogs").y > 0 && place(L"Font in dialogs").bottom() < 760);
+    CHECK(stage.window.ui().focused() == stage.find(L"Font in dialogs")->id);
+    CHECK(!stage.window.ui().popupOpen());
+
+    stage.window.pages().show(Page::Themes);
+    stage.rest();
+    stage.window.pages().show(Page::Window);
+    stage.press(VK_HOME);
+    stage.rest();
+    CHECK(place(L"Font in dialogs").y > 760);
+    stage.window.ui().perform({.id = stage.find(L"Font in dialogs")->id});
+    stage.rest();
+    CHECK(stage.window.ui().popupOpen());
+    for (const wchar_t letter : std::wstring_view(L" segoe ui")) {
+        (void)stage.window.render(1080, 760, 1.0f, {.letter = letter}, stage.seconds += 0.1);
+    }
+    CHECK(place(L"Segoe UI").h > 0 && place(L"Segoe UI").y > 0 && place(L"Segoe UI").bottom() < 760);
+    stage.press(VK_RETURN);
+    stage.rest();
+    CHECK(stage.editor.font == L"Segoe UI");
+
+    // Only this page has scrolled.
+    stage.window.pages().show(Page::Colors);
+    stage.rest();
+    CHECK(stage.window.ui().widgets().back().area.y == colorsBefore);
+}
+
+TEST(changes_show_without_moving_the_mouse) {
+    BackBuffer buffer;
+    Canvas canvas;
+    Ui ui;
+    const std::vector<std::wstring> texts{L"One", L"Two"};
+    int selected = 0;
+    int amount = 0;
+    bool on = false;
+    std::wstring told;
+    double seconds = 1;
+    // Draws only as long as the window would. The text on top is drawn before the rows can change anything.
+    const auto draw = [&] {
+        const HDC target = buffer.prepare(nullptr, 600, 400);
+        for (bool more = true; more;) {
+            CHECK(canvas.begin(target, {0, 0, 600, 400}, 1.0f));
+            ui.begin(canvas, {600, 400}, UiColors::from({}), {}, seconds += 0.5);
+            ui.setColumn({10, 10, 580, 0});
+            told = std::to_wstring(selected) + L" " + std::to_wstring(amount) + (on ? L" on" : L" off");
+            ui.paragraph(told);
+            (void)ui.listRow("list", L"List", L"", texts, selected);
+            (void)ui.sliderRow("slider", L"Slider", L"", amount, 0, 10, 1, L"");
+            (void)ui.toggleRow("toggle", L"Toggle", L"", on);
+            more = ui.end();
+            canvas.end();
+        }
+    };
+    const auto shown = [&ui](std::wstring_view name) {
+        const auto& all = ui.widgets();
+        const auto found = std::find_if(all.begin(), all.end(), [name](const auto& w) { return w.name == name; });
+        return found == all.end() ? std::wstring{} : found->value;
+    };
+    draw();
+    ui.perform({.id = ui.id("list")});
+    draw();
+    ui.perform({.id = ui.id("list") + 1001});
+    draw();
+    CHECK(selected == 1 && shown(L"List") == L"Two" && told == L"1 0 off");
+    ui.perform({.id = ui.id("slider"), .number = 7.0f});
+    draw();
+    CHECK(told == L"1 7 off");
+    ui.perform({.id = ui.id("toggle")});
+    draw();
+    CHECK(told == L"1 7 on");
+}
+
 TEST(the_font_of_dialogs_shows_even_if_windows_does_not_list_it) {
     Stage stage;
     stage.window.pages().show(Page::Window);

@@ -22,6 +22,21 @@ press Modern Light
 wait 800
 state
 picture main 04-light.png
+# In an open list, letters find an entry far down.
+press Text area
+wait 300
+press Font
+wait 400
+type segoe ui
+wait 400
+press Segoe UI
+wait 800
+press Font
+wait 400
+type as set
+wait 400
+press As set in Notepad++
+wait 800
 press Window
 wait 300
 press Merged with the menu

@@ -227,6 +227,7 @@ const BackBuffer& ThemeWindow::render(int width, int height, float scale, const 
 
 void ThemeWindow::frame() {
     if (std::exchange(inFrame_, true)) {
+        missedFrame_ = true;
         return;
     }
     RECT client{};
@@ -272,6 +273,9 @@ void ThemeWindow::frame() {
         }
     }
     inFrame_ = false;
+    if (std::exchange(missedFrame_, false)) {
+        requestFrame();
+    }
     if (const auto request = pages_.takeRequest()) {
         carryOut(*request);
         requestFrame();
@@ -580,12 +584,21 @@ LRESULT ThemeWindow::onMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         }
         frame();
         requestFrame();
+        // Notepad++ passes messages through IsDialogMessage, which drops letters meant for the window itself rather
+        // than for one of its controls. So they are taken before Notepad++ sees them.
+        for (MSG typed{}; ::PeekMessageW(&typed, window_, WM_CHAR, WM_CHAR, PM_REMOVE) != FALSE;) {
+            onMessage(WM_CHAR, typed.wParam, typed.lParam);
+        }
         return 0;
     case WM_CHAR:
-        if (wParam >= L' ' && ::GetKeyState(VK_CONTROL) >= 0) {
+        if (wParam >= L' ' && (::GetKeyState(VK_CONTROL) >= 0 || ::GetKeyState(VK_MENU) < 0)) {
+            const bool editing = edit_ != nullptr;
             input_.letter = static_cast<wchar_t>(wParam);
             frame();
             requestFrame();
+            if (!editing && edit_ != nullptr) {
+                ::SendMessageW(edit_, WM_CHAR, wParam, lParam); // the letter that opened the field belongs into it
+            }
         }
         return 0;
     case WM_COMMAND:

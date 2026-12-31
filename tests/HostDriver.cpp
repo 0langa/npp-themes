@@ -548,7 +548,7 @@ void step(const std::string& line) {
         writeState();
     } else if (action == "type") {
         // One key for each step, so that the loop can handle it before the next one.
-        const auto text = rest();
+        const auto text = line.substr(std::min<std::size_t>(line.size(), 5)); // with its spaces
         if (!text.empty()) {
             pressKey(text[0], false);
             if (text.size() > 1) {
