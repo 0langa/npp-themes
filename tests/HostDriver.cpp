@@ -435,6 +435,13 @@ void clickWidget(HWND window, std::wstring name) {
     pressing = false;
 }
 
+/// On an invisible desktop, a thread starts with the keys and mouse buttons that someone at this PC is holding down.
+/// The menu bar does not open while a button is held.
+void releaseKeys() {
+    std::array<BYTE, 256> keys{};
+    ::SetKeyboardState(keys.data());
+}
+
 /// Key presses take the usual way through Notepad++'s message loop, where its shortcuts are looked up.
 void pressKey(char letter, bool control) {
     std::array<BYTE, 256> keys{};
@@ -676,8 +683,7 @@ void step(const std::string& line) {
         pressKey(rest()[0], true);
         script.insert(script.begin() + static_cast<std::ptrdiff_t>(position), "release");
     } else if (action == "release") {
-        std::array<BYTE, 256> keys{};
-        ::SetKeyboardState(keys.data());
+        releaseKeys();
     } else if (action == "documents") {
         wchar_t field[256]{};
         ::GetWindowTextW(::GetFocus(), field, 256);
@@ -753,6 +759,7 @@ void begin() {
         return static_cast<long long>(time.dwHighDateTime) << 32 | time.dwLowDateTime;
     };
     note("started after " + std::to_string((ticks(present) - ticks(created)) / 10000) + " ms");
+    releaseKeys();
     (void)::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     exceptionHandler = ::AddVectoredExceptionHandler(1, onException);
     ::SetTimer(nullptr, 0, 40, onTimer);
