@@ -1,3 +1,5 @@
+<img src="docs/images/logo.png" alt="Logo: a window with lines of code, half dark and half light" width="96" align="right">
+
 # NppThemes
 
 [![CI](https://github.com/0langa/npp-themes/actions/workflows/ci.yml/badge.svg)](https://github.com/0langa/npp-themes/actions/workflows/ci.yml)

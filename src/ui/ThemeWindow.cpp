@@ -16,6 +16,7 @@
 #include <wrl/client.h>
 
 #include "core/Files.h"
+#include "ui/Logo.h"
 
 namespace nppthemes {
 namespace {
@@ -90,6 +91,8 @@ ThemeWindow::~ThemeWindow() {
         }
         ::DestroyWindow(window_);
     }
+    ::DestroyIcon(smallIcon_);
+    ::DestroyIcon(largeIcon_);
     if (editFont_ != nullptr) {
         ::DeleteObject(editFont_);
     }
@@ -132,9 +135,7 @@ void ThemeWindow::create(HWND owner) {
     if (window_ == nullptr) {
         return;
     }
-    if (const auto icon = owner != nullptr ? ::GetClassLongPtrW(owner, GCLP_HICONSM) : 0; icon != 0) {
-        ::SendMessageW(window_, WM_SETICON, ICON_SMALL, static_cast<LPARAM>(icon));
-    }
+    setIcons();
     if (onRegister) {
         onRegister(window_, true);
     }
@@ -186,6 +187,17 @@ void ThemeWindow::perform(const Ui::Action& action) {
     ui_.perform(action);
     frame();
     requestFrame();
+}
+
+void ThemeWindow::setIcons() {
+    const UINT dpi = ::GetDpiForWindow(window_);
+    const auto set = [this, dpi](WPARAM kind, int measure, HICON& icon) {
+        const HICON next = loadLogo(::GetSystemMetricsForDpi(measure, dpi));
+        ::SendMessageW(window_, WM_SETICON, kind, reinterpret_cast<LPARAM>(next));
+        ::DestroyIcon(std::exchange(icon, next));
+    };
+    set(ICON_SMALL, SM_CXSMICON, smallIcon_);
+    set(ICON_BIG, SM_CXICON, largeIcon_);
 }
 
 /// The title bar continues the sidebar's color.
@@ -494,6 +506,7 @@ LRESULT ThemeWindow::onMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         const auto& suggested = *reinterpret_cast<const RECT*>(lParam);
         ::SetWindowPos(window_, nullptr, suggested.left, suggested.top, suggested.right - suggested.left,
                        suggested.bottom - suggested.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        setIcons();
         return 0;
     }
     case WM_MOUSEMOVE:

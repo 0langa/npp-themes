@@ -79,6 +79,7 @@ class Pages {
     void automaticRows(Ui& ui);
 
     [[nodiscard]] const std::vector<std::wstring>& fonts();
+    const std::vector<std::wstring>& dialogFonts(const std::wstring& current);
     [[nodiscard]] std::vector<Color> suggestions() const;
 
     Controller& controller_;
@@ -89,6 +90,7 @@ class Pages {
     std::string menuTheme_;
     bool renaming_{};
     std::vector<std::wstring> fonts_;
+    std::vector<std::wstring> dialogFonts_;
     std::optional<Request> request_;
     std::optional<Controller::Message> message_;
     double messageSince_{};

@@ -7,6 +7,8 @@
 
 #include <dwrite_1.h>
 
+#include "ui/Logo.h"
+
 namespace nppthemes {
 namespace {
 
@@ -62,6 +64,34 @@ using Microsoft::WRL::ComPtr;
         break;
     }
     return DWRITE_FONT_WEIGHT_NORMAL;
+}
+
+/// The picture of an icon, row by row. Empty when it has none.
+[[nodiscard]] std::vector<std::uint32_t> pixelsOf(HICON icon, int size) {
+    ICONINFO parts{};
+    if (icon == nullptr || !::GetIconInfo(icon, &parts)) {
+        return {};
+    }
+    BITMAPINFO format{};
+    format.bmiHeader = {sizeof(BITMAPINFOHEADER), size, -size, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+    std::vector<std::uint32_t> pixels(static_cast<std::size_t>(size) * static_cast<std::size_t>(size));
+    const HDC screen = ::GetDC(nullptr);
+    const int rows = parts.hbmColor == nullptr ? 0
+                                               : ::GetDIBits(screen, parts.hbmColor, 0, static_cast<UINT>(size),
+                                                             pixels.data(), &format, DIB_RGB_COLORS);
+    ::ReleaseDC(nullptr, screen);
+    ::DeleteObject(parts.hbmColor);
+    ::DeleteObject(parts.hbmMask);
+    if (rows != size) {
+        return {};
+    }
+    // Direct2D wants colors that already count only as much as they cover.
+    for (auto& pixel : pixels) {
+        const std::uint32_t cover = pixel >> 24;
+        const auto part = [pixel, cover](int shift) { return ((pixel >> shift & 0xFF) * cover + 127) / 255 << shift; };
+        pixel = cover << 24 | part(16) | part(8) | part(0);
+    }
+    return pixels;
 }
 
 } // namespace
@@ -152,6 +182,7 @@ bool Canvas::begin(HDC dc, const RECT& area, float scale) {
 void Canvas::end() {
     if (target_ && target_->EndDraw() == D2DERR_RECREATE_TARGET) {
         brush_.Reset();
+        logo_.Reset();
         target_.Reset();
     }
 }
@@ -319,6 +350,26 @@ void Canvas::icon(wchar_t symbol, const Rect& rect, float size, Color color, flo
         target_->DrawTextLayout(D2D1::Point2F(rect.x, rect.y), shaped.Get(), brush(color, alpha));
         target_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_DEFAULT);
     }
+}
+
+bool Canvas::logo(const Rect& rect) {
+    const int size = static_cast<int>(std::lround(rect.w * scale_));
+    if (!logo_ || logo_->GetPixelSize().width != static_cast<UINT32>(size)) {
+        logo_.Reset();
+        const HICON icon = loadLogo(size);
+        const auto pixels = pixelsOf(icon, size);
+        ::DestroyIcon(icon);
+        if (pixels.empty() ||
+            FAILED(target_->CreateBitmap(
+                D2D1::SizeU(static_cast<UINT32>(size), static_cast<UINT32>(size)), pixels.data(),
+                static_cast<UINT32>(size) * 4,
+                D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
+                &logo_))) {
+            return false;
+        }
+    }
+    target_->DrawBitmap(logo_.Get(), rectValue(snap(rect)));
+    return true;
 }
 
 void Canvas::pushClip(const Rect& rect) {

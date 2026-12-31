@@ -173,6 +173,8 @@ class Ui {
     /// A section title right away.
     void title(std::wstring_view text);
     void paragraph(std::wstring_view text, float size = 13.0f);
+    /// The logo with a name and a line about it.
+    void logoRow(std::wstring_view name, std::wstring_view details);
 
     bool button(std::string_view key, const Rect& area, std::wstring_view text, ButtonLook look = ButtonLook::Normal,
                 wchar_t symbol = 0, bool enabled = true);

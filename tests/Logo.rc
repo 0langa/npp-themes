@@ -1,0 +1,4 @@
+// The plugin has the logo in its own resources. The tests draw it too.
+#include "ui/Logo.h"
+
+IDI_LOGO ICON "../src/ui/logo.ico"

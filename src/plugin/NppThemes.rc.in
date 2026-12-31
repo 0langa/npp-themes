@@ -1,9 +1,11 @@
 #include <winres.h>
 
 #include "plugin/resource.h"
+#include "ui/Logo.h"
 
 IDI_TOOLBAR_LIGHT ICON "@CMAKE_CURRENT_SOURCE_DIR@/src/plugin/toolbar-light.ico"
 IDI_TOOLBAR_DARK ICON "@CMAKE_CURRENT_SOURCE_DIR@/src/plugin/toolbar-dark.ico"
+IDI_LOGO ICON "@CMAKE_CURRENT_SOURCE_DIR@/src/ui/logo.ico"
 IDB_TOOLBAR BITMAP "@CMAKE_CURRENT_SOURCE_DIR@/src/plugin/toolbar.bmp"
 
 VS_VERSION_INFO VERSIONINFO

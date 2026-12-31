@@ -8,6 +8,7 @@
 #include "Check.h"
 #include "StandIn.h"
 #include "core/BuiltInThemes.h"
+#include "ui/Logo.h"
 #include "ui/ThemeWindow.h"
 
 namespace nppthemes {
@@ -122,6 +123,49 @@ TEST(lists_open_and_close) {
     CHECK(stage.click(L"Window corners"));
     stage.press(VK_ESCAPE);
     CHECK(!stage.window.ui().popupOpen());
+}
+
+TEST(the_font_of_dialogs_shows_even_if_windows_does_not_list_it) {
+    Stage stage;
+    stage.window.pages().show(Page::Window);
+    for (const auto* font : {L"MS Shell Dlg", L"A font of another computer"}) {
+        stage.editor.font = font;
+        stage.rest();
+        const auto* list = stage.find(L"Font in dialogs");
+        CHECK(list != nullptr && list->value == font);
+    }
+}
+
+TEST(the_logo_comes_in_every_size) {
+    for (const int size : {16, 20, 24, 28, 32, 36, 40, 48, 56, 64, 96, 256}) {
+        const HICON icon = loadLogo(size);
+        ICONINFO parts{};
+        BITMAP picture{};
+        CHECK(icon != nullptr && ::GetIconInfo(icon, &parts) != FALSE);
+        CHECK(::GetObjectW(parts.hbmColor, sizeof(picture), &picture) != 0);
+        CHECK(picture.bmWidth == size && picture.bmHeight == size);
+        ::DeleteObject(parts.hbmColor);
+        ::DeleteObject(parts.hbmMask);
+        ::DestroyIcon(icon);
+    }
+}
+
+TEST(the_about_section_leads_to_github) {
+    Stage stage;
+    stage.window.pages().show(Page::Backup);
+    const auto opens = [&stage](std::wstring_view button) {
+        stage.rest();
+        const auto* widget = stage.find(button);
+        if (widget == nullptr) {
+            return std::wstring{};
+        }
+        stage.window.ui().perform({.id = widget->id});
+        stage.frame();
+        const auto request = stage.window.pages().takeRequest();
+        return request && request->kind == Request::Kind::OpenLink ? request->text : std::wstring{};
+    };
+    CHECK(opens(L"Open GitHub") == L"https://github.com/0langa/npp-themes");
+    CHECK(opens(L"Report on GitHub") == L"https://github.com/0langa/npp-themes/issues");
 }
 
 TEST(colors_can_be_picked) {

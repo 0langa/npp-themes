@@ -64,6 +64,7 @@ class ThemeWindow {
     void finishTextEdit(bool keep);
     void carryOut(const Request& request);
     void styleFrame() const;
+    void setIcons();
     void setMouse(LPARAM lParam);
 
     HINSTANCE module_{};
@@ -79,6 +80,8 @@ class ThemeWindow {
     HFONT editFont_{};
     HBRUSH editBrush_{};
     WidgetId editing_{};
+    HICON smallIcon_{};
+    HICON largeIcon_{};
     float scale_{1.0f};
     bool inFrame_{};
     bool shownOnce_{};

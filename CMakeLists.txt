@@ -70,6 +70,7 @@ add_library(NppThemesUi STATIC
     src/app/Controller.cpp
     src/ui/Accessibility.cpp
     src/ui/Canvas.cpp
+    src/ui/Logo.cpp
     src/ui/Pages.cpp
     src/ui/Preview.cpp
     src/ui/ThemeWindow.cpp
@@ -115,6 +116,7 @@ if(BUILD_TESTING)
         src/plugin/StartGuard.cpp
         tests/ControllerTests.cpp
         tests/CoreTests.cpp
+        tests/Logo.rc
         tests/UiTests.cpp
     )
     nppthemes_target(unit-tests)
@@ -123,7 +125,7 @@ if(BUILD_TESTING)
     target_link_libraries(unit-tests PRIVATE NppThemesUi)
     add_test(NAME unit COMMAND unit-tests)
 
-    add_executable(ui-host tests/ui-host.cpp)
+    add_executable(ui-host tests/Logo.rc tests/ui-host.cpp)
     nppthemes_target(ui-host)
     target_include_directories(ui-host PRIVATE tests)
     target_link_libraries(ui-host PRIVATE NppThemesUi windowscodecs)

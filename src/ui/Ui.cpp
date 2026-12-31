@@ -363,6 +363,19 @@ void Ui::paragraph(std::wstring_view text, float size) {
     describe(id("text") + static_cast<WidgetId>(widgets_.size()), WidgetRole::Text, area, text).focusable = false;
 }
 
+void Ui::logoRow(std::wstring_view name, std::wstring_view details) {
+    constexpr float size = 48;
+    const Rect area = take(size + 2 * rowPadding);
+    canvas_->fillRounded(area, radius, colors_.surface);
+    canvas_->outline(area, radius, colors_.border, 1.0f, 0.6f);
+    const Rect picture{area.x + rowPadding, area.y + rowPadding, size, size};
+    const float left = canvas_->logo(picture) ? picture.right() + rowPadding : picture.x;
+    const Rect text{left, picture.y, area.right() - rowPadding - left, size};
+    canvas_->text(name, {text.x, text.y + 1, text.w, 26}, {.size = 18.0f, .weight = Weight::Semibold}, colors_.text);
+    canvas_->text(details, {text.x, text.y + 27, text.w, 18}, hintLook, colors_.muted);
+    describe(id("logo"), WidgetRole::Text, area, std::wstring(name) + L", " + std::wstring(details)).focusable = false;
+}
+
 // ---- Buttons -------------------------------------------------------------------------------------------------------
 
 bool Ui::button(std::string_view key, const Rect& area, std::wstring_view text, ButtonLook look, wchar_t symbol,

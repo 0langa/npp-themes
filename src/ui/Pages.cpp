@@ -872,13 +872,23 @@ void Pages::frameRows(Ui& ui) {
     }
 }
 
+const std::vector<std::wstring>& Pages::dialogFonts(const std::wstring& current) {
+    if (dialogFonts_.empty()) {
+        dialogFonts_ = Canvas::fontFamilies();
+        std::sort(dialogFonts_.begin(), dialogFonts_.end(),
+                  [](const std::wstring& a, const std::wstring& b) { return ::lstrcmpiW(a.c_str(), b.c_str()) < 0; });
+        // Notepad++'s own choice only stands for a font, so Windows does not list it.
+        dialogFonts_.insert(dialogFonts_.begin(), L"MS Shell Dlg");
+    }
+    if (!current.empty() && std::find(dialogFonts_.begin(), dialogFonts_.end(), current) == dialogFonts_.end()) {
+        dialogFonts_.insert(dialogFonts_.begin(), current);
+    }
+    return dialogFonts_;
+}
+
 void Pages::dialogRows(Ui& ui) {
-    if (auto font = controller_.backend().dialogFont()) {
-        static const std::vector<std::wstring> families = [] {
-            auto list = Canvas::fontFamilies();
-            std::sort(list.begin(), list.end());
-            return list;
-        }();
+    if (const auto font = controller_.backend().dialogFont()) {
+        const auto& families = dialogFonts(*font);
         const auto found = std::find(families.begin(), families.end(), *font);
         int index = found == families.end() ? -1 : static_cast<int>(found - families.begin());
         if (ui.listRow("dialogs.font", L"Font in dialogs", L"After a restart", families, index, true)) {
@@ -1019,10 +1029,15 @@ void Pages::backupPage(Ui& ui) {
                      L"Open the folder")) {
         request_ = Request{Request::Kind::OpenFolder, {}, controller_.folder().wstring()};
     }
-    ui.section(L"About");
-    const std::wstring version = L"NppThemes " NPP_THEMES_VERSION;
-    if (ui.buttonRow("about.site", version, controller_.backend().versionText(), L"Project page")) {
+    ui.title(L"About");
+    ui.logoRow(L"NppThemes " NPP_THEMES_VERSION, controller_.backend().versionText());
+    if (ui.buttonRow("about.site", L"NppThemes on GitHub",
+                     L"User guide, new versions and source code: github.com/0langa/npp-themes", L"Open GitHub")) {
         request_ = Request{Request::Kind::OpenLink, {}, L"https://github.com/0langa/npp-themes"};
+    }
+    if (ui.buttonRow("about.problem", L"Report a problem or an idea", L"On GitHub too. You need an account there",
+                     L"Report on GitHub")) {
+        request_ = Request{Request::Kind::OpenLink, {}, L"https://github.com/0langa/npp-themes/issues"};
     }
     ui.space(12);
     ui.paragraph(

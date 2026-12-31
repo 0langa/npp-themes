@@ -57,7 +57,7 @@ The plugin sets none, so that it never collides with yours. Give its commands ke
 
 ## Going back
 
-*Backup and about* has two buttons:
+*Backup and about* has two buttons for this:
 
 - **Bring back** returns to Notepad++'s own colors. Your themes and settings stay.
 - **Undo all** also resets toolbar, tabs, margins and everything else to how it was before the plugin changed it for the first time. Do this before you remove the plugin.

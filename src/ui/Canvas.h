@@ -67,6 +67,8 @@ class Canvas {
     [[nodiscard]] float advance(std::wstring_view text, const TextLook& look);
     /// A symbol of the Windows icon font.
     void icon(wchar_t symbol, const Rect& rect, float size, Color color, float alpha = 1.0f);
+    /// The logo of the plugin, in the size that needs no scaling. False when there is none.
+    bool logo(const Rect& rect);
 
     void pushClip(const Rect& rect);
     void popClip();
@@ -87,6 +89,7 @@ class Canvas {
     Microsoft::WRL::ComPtr<ID2D1DCRenderTarget> target_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush_;
     std::map<std::wstring, Microsoft::WRL::ComPtr<IDWriteTextFormat>> formats_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> logo_;
     float scale_{1.0f};
 };
 
