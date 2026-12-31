@@ -82,6 +82,7 @@ add_library(NppThemesHost STATIC
     src/host/IconTint.cpp
     src/host/MenuPainter.cpp
     src/host/NativeOptions.cpp
+    src/host/ScrollBars.cpp
     src/host/TitleStrip.cpp
     src/host/WindowStyle.cpp
 )
@@ -106,6 +107,18 @@ nppthemes_target(theme-tool)
 target_link_libraries(theme-tool PRIVATE NppThemesCore)
 
 if(BUILD_TESTING)
+    add_executable(unit-tests
+        src/plugin/StartGuard.cpp
+        tests/ControllerTests.cpp
+        tests/CoreTests.cpp
+        tests/UiTests.cpp
+    )
+    nppthemes_target(unit-tests)
+    target_include_directories(unit-tests PRIVATE tests)
+    target_compile_definitions(unit-tests PRIVATE NPPTHEMES_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+    target_link_libraries(unit-tests PRIVATE NppThemesUi)
+    add_test(NAME unit COMMAND unit-tests)
+
     add_executable(ui-host tests/ui-host.cpp)
     nppthemes_target(ui-host)
     target_include_directories(ui-host PRIVATE tests)

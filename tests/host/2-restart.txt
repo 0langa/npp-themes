@@ -1,0 +1,16 @@
+# The look has to be back at once, all options have to work, and everything can be undone.
+place 40 40 1300 820
+wait 800
+state
+picture main 10-restarted.png
+run Themes and layout
+wait 2500
+options
+press Backup and about
+wait 300
+picture themes 11-backup.png
+press Undo all
+wait 2000
+state
+picture main 12-undone.png
+exit

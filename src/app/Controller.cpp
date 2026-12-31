@@ -627,12 +627,16 @@ void Controller::useLayout(const Layout& layout) {
         const auto border = settings.frame.border;
         const auto corners = settings.frame.corners;
         const bool menus = settings.frame.menus;
+        const bool scrollBars = settings.frame.scrollBars;
+        const bool scrollMarks = settings.frame.scrollMarks;
         settings.frame = layout.frame;
         // These belong to the colors rather than to the arrangement.
         settings.frame.opacity = opacity;
         settings.frame.border = border;
         settings.frame.corners = corners;
         settings.frame.menus = menus;
+        settings.frame.scrollBars = scrollBars;
+        settings.frame.scrollMarks = scrollMarks;
     });
     say(L"Layout \u201C" + fromUtf8(layout.name) + L"\u201D is in use.");
 }

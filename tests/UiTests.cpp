@@ -1,0 +1,174 @@
+#include <windows.h>
+
+#include <algorithm>
+#include <set>
+
+#include "Check.h"
+#include "StandIn.h"
+#include "core/BuiltInThemes.h"
+#include "ui/ThemeWindow.h"
+
+namespace nppthemes {
+namespace {
+
+/// The theme window without a window: frames are drawn into memory.
+struct Stage {
+    testing::TemporaryFolder folder;
+    testing::StandIn editor;
+    Controller controller{editor, folder.path(), builtInThemes()};
+    ThemeWindow window{::GetModuleHandleW(nullptr), controller};
+    double seconds{1};
+
+    const BackBuffer& frame(const Ui::Input& input = {}) {
+        return window.render(1080, 760, 1.0f, input, seconds += 0.5);
+    }
+    void rest() {
+        for (int i = 0; i < 6; ++i) {
+            frame();
+        }
+    }
+    [[nodiscard]] const WidgetInfo* find(std::wstring_view name) {
+        const auto& all = window.ui().widgets();
+        const auto found = std::find_if(
+            all.begin(), all.end(), [name](const auto& w) { return w.name == name && w.role != WidgetRole::Heading; });
+        return found == all.end() ? nullptr : &*found;
+    }
+    bool click(std::wstring_view name) {
+        rest();
+        const auto* widget = find(name);
+        if (widget == nullptr) {
+            return false;
+        }
+        const Point at = widget->area.center();
+        frame({.mouse = at, .pressed = true, .down = true});
+        frame({.mouse = at, .released = true});
+        frame({.mouse = at});
+        return true;
+    }
+    void press(int key) {
+        frame({.key = key});
+    }
+};
+
+TEST(every_page_draws_in_every_kind_of_theme) {
+    Stage stage;
+    for (const char* theme : {"modern-dark", "modern-light", "high-contrast-dark", "synthwave-84"}) {
+        stage.controller.use(theme);
+        for (int page = 0; page < static_cast<int>(Page::Count); ++page) {
+            stage.window.pages().show(static_cast<Page>(page));
+            const auto& picture = stage.frame();
+            const std::set<std::uint32_t> colors(picture.pixels(), picture.pixels() + 1080 * 760);
+            CHECK(colors.size() > 50);
+            std::set<WidgetId> ids;
+            for (const auto& widget : stage.window.ui().widgets()) {
+                CHECK(!widget.name.empty() || widget.role == WidgetRole::TextField);
+                CHECK(ids.insert(widget.id).second); // two widgets with one id would act as one
+            }
+        }
+    }
+}
+
+TEST(small_and_large_windows_are_fine) {
+    Stage stage;
+    for (int page = 0; page < static_cast<int>(Page::Count); ++page) {
+        stage.window.pages().show(static_cast<Page>(page));
+        for (const auto& [width, height, scale] :
+             {std::tuple{860, 560, 1.0f}, std::tuple{1720, 1120, 2.0f}, std::tuple{2560, 1400, 1.25f}}) {
+            const auto& picture = stage.window.render(width, height, scale, {}, stage.seconds += 0.5);
+            CHECK(picture.width() == width && picture.height() == height);
+        }
+    }
+}
+
+TEST(clicking_a_card_uses_the_theme) {
+    Stage stage;
+    CHECK(stage.click(L"Modern Light"));
+    CHECK(stage.controller.settings().theme == "modern-light");
+    CHECK(stage.controller.settings().welcomed);
+    CHECK(stage.click(L"Add to favorites: Modern Light"));
+    CHECK(stage.controller.isFavorite("modern-light"));
+    CHECK(stage.controller.settings().theme == "modern-light"); // the star is not the card
+    CHECK(stage.click(L"Notepad++\u2019s own look"));
+    CHECK(stage.controller.active() == nullptr);
+}
+
+TEST(rows_change_options) {
+    Stage stage;
+    CHECK(stage.click(L"Toolbar and tabs"));
+    const auto* toolbar = findNativeOption("toolbar.visible");
+    CHECK(stage.editor.option(*toolbar) == 1);
+    CHECK(stage.click(L"Toolbar"));
+    CHECK(stage.editor.option(*toolbar) == 0);
+    CHECK(stage.click(L"Window"));
+    CHECK(stage.click(L"Merged with the menu"));
+    CHECK(stage.controller.settings().frame.titleBar == FrameOptions::TitleBar::Merged);
+}
+
+TEST(lists_open_and_close) {
+    Stage stage;
+    stage.window.pages().show(Page::Window);
+    CHECK(stage.click(L"Window corners"));
+    CHECK(stage.window.ui().popupOpen());
+    CHECK(stage.click(L"Square"));
+    CHECK(!stage.window.ui().popupOpen());
+    CHECK(stage.controller.settings().frame.corners == FrameOptions::Corners::Square);
+    CHECK(stage.click(L"Window corners"));
+    stage.press(VK_DOWN);
+    stage.press(VK_RETURN);
+    stage.rest();
+    CHECK(stage.controller.settings().frame.corners == FrameOptions::Corners::Round);
+    CHECK(stage.click(L"Window corners"));
+    stage.press(VK_ESCAPE);
+    CHECK(!stage.window.ui().popupOpen());
+}
+
+TEST(colors_can_be_picked) {
+    Stage stage;
+    stage.controller.use("modern-dark");
+    stage.window.pages().show(Page::Colors);
+    CHECK(stage.click(L"Accent"));
+    CHECK(stage.window.ui().popupOpen());
+    // Somewhere in the color field, which lies above the field for the number.
+    const auto number = stage.find(L"#rrggbb")->area;
+    const Point inside{number.x + 100, number.y - 100};
+    stage.frame({.mouse = inside, .pressed = true, .down = true});
+    stage.frame({.mouse = inside, .down = true});
+    stage.frame({.mouse = inside, .released = true});
+    CHECK(stage.controller.settings().theme == "own-modern-dark-mine");
+    CHECK(stage.controller.canUndo());
+}
+
+TEST(the_keyboard_reaches_everything) {
+    Stage stage;
+    stage.window.pages().show(Page::Automatic);
+    stage.rest();
+    std::set<WidgetId> reached;
+    const auto count = stage.window.ui().widgets().size();
+    for (std::size_t i = 0; i < count * 2; ++i) {
+        stage.press(VK_TAB);
+        reached.insert(stage.window.ui().focused());
+    }
+    for (const auto& widget : stage.window.ui().widgets()) {
+        CHECK(!widget.focusable || !widget.enabled || reached.contains(widget.id));
+    }
+    stage.window.ui().focus(stage.find(L"With Windows")->id);
+    stage.press(VK_SPACE);
+    CHECK(stage.controller.settings().automation.mode == Automation::Mode::FollowWindows);
+}
+
+TEST(search_finds_options_colors_and_themes) {
+    Stage stage;
+    stage.window.pages().search(L"caret");
+    stage.rest();
+    CHECK(stage.find(L"Caret") != nullptr);
+    CHECK(stage.find(L"Toolbar") == nullptr);
+    stage.window.pages().search(L"dracula");
+    stage.rest();
+    CHECK(stage.find(L"Dracula") != nullptr);
+    stage.window.pages().search(L"qqqq");
+    stage.rest();
+    CHECK(stage.find(L"Dracula") == nullptr);
+}
+
+} // namespace
+} // namespace nppthemes

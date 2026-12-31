@@ -861,6 +861,15 @@ void Pages::frameRows(Ui& ui) {
     if (ui.toggleRow("frame.menus", L"Menus in theme colors", L"Otherwise they are plain gray", menus)) {
         set([menus](FrameOptions& options) { options.menus = menus; });
     }
+    bool scrollBars = frame.scrollBars;
+    if (ui.toggleRow("frame.scrollBars", L"Scroll bars in theme colors", L"In the text areas", scrollBars)) {
+        set([scrollBars](FrameOptions& options) { options.scrollBars = scrollBars; });
+    }
+    bool marks = frame.scrollMarks;
+    if (ui.toggleRow("frame.scrollMarks", L"Marks in the scroll bar", L"Where bookmarks, changes and found words are",
+                     marks, frame.scrollBars)) {
+        set([marks](FrameOptions& options) { options.scrollMarks = marks; });
+    }
 }
 
 void Pages::dialogRows(Ui& ui) {

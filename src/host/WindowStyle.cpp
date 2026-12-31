@@ -132,6 +132,7 @@ void WindowStyle::stop() {
     }
     strip_.detach();
     icons_.stop();
+    scrollBars_.stop();
     styleEditors(false);
     if (shownHook_ != nullptr) {
         ::UnhookWinEvent(shownHook_);
@@ -171,6 +172,11 @@ void WindowStyle::apply(const Palette& palette, const FrameOptions& options) {
     }
     setOpacity(options.opacity);
     styleEditors(true);
+    if (options.scrollBars) {
+        scrollBars_.start(module_, palette_, options.scrollMarks);
+    } else {
+        scrollBars_.stop();
+    }
     styleEverything();
 }
 
@@ -182,6 +188,7 @@ void WindowStyle::reset() {
     icons_.stop();
     menus_.setPalette(nullptr);
     setControlMode(false);
+    scrollBars_.stop();
     styleEditors(false);
     setOpacity(100);
     active_ = false;
@@ -259,7 +266,8 @@ void WindowStyle::drawEditorFrame(HWND editor) const {
         ::OffsetRect(&inner, -outer.left, -outer.top);
         const int line = (style & WS_BORDER) != 0 ? 1 : 0;
         const RECT corner{inner.right, inner.bottom, width - line, height - line};
-        const COLORREF track = ::GetPixel(dc, corner.left + 1, corner.top - 2);
+        const COLORREF track = options_.scrollBars ? toColorRef(palette_[Slot::Background])
+                                                   : ::GetPixel(dc, corner.left + 1, corner.top - 2);
         if (track != CLR_INVALID && corner.right > corner.left && corner.bottom > corner.top) {
             const HBRUSH brush = ::CreateSolidBrush(track);
             ::FillRect(dc, &corner, brush);

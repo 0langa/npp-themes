@@ -11,6 +11,7 @@
 #include "host/HostDialogs.h"
 #include "host/IconTint.h"
 #include "host/MenuPainter.h"
+#include "host/ScrollBars.h"
 #include "host/TitleStrip.h"
 
 namespace nppthemes {
@@ -19,7 +20,8 @@ namespace nppthemes {
 /// light themes, the buttons, check boxes and scroll bars that would stay dark.
 class WindowStyle {
   public:
-    WindowStyle(const Host& host, HostDialogs& dialogs) : host_(host), dialogs_(dialogs), strip_(host), icons_(host) {}
+    WindowStyle(const Host& host, HostDialogs& dialogs)
+        : host_(host), dialogs_(dialogs), strip_(host), icons_(host), scrollBars_(host) {}
     ~WindowStyle() {
         stop();
     }
@@ -72,6 +74,7 @@ class WindowStyle {
     MenuPainter menus_;
     TitleStrip strip_;
     IconTint icons_;
+    ScrollBars scrollBars_;
     Palette palette_{};
     FrameOptions options_{};
     HINSTANCE module_{};

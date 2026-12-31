@@ -6,11 +6,13 @@
 //   run <text>                       chooses the command of NppThemes whose name contains the text
 //   command <id>                     chooses a command of Notepad++
 //   open <file>                      opens a file
+//   editor <message> <number> <number>   sends a message to the text area in use
+//   insert <text>                    writes at the caret
 //   keymenu <letter>                 opens a menu as Alt and the letter do
 //   endmenu                          closes it
 //   syscommand <number>              for example 61488 to maximize
-//   click <x> <y>                    clicks into the theme window (in units of 1/96 inch)
-//   key <virtual key>                presses a key in the theme window
+//   press <name>                     presses a button, card, option or page of the theme window by its name, the way
+//                                    a screen reader does
 //   picture <main|menu|themes|dialog> <file>   lets the window draw itself into a file
 //   screen <main|menu|themes|dialog> <file>    copies what is on the screen
 //   menubar                          writes the names in the menu bar to the log
@@ -20,18 +22,24 @@
 //   exit                             closes Notepad++
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <windows.h>
 
+#include <ole2.h>
+#include <uiautomation.h>
+
 #include "PluginInterface.h"
 #include "Png.h"
+#include "Scintilla.h"
 #include "core/Files.h"
 #include "host/Host.h"
 #include "host/HostDialogs.h"
@@ -50,6 +58,7 @@ std::ofstream logFile;
 std::filesystem::path folder;
 double pauseUntil = 0;
 bool stepping = false;
+std::atomic<bool> pressing = false;
 
 [[nodiscard]] double now() {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -145,6 +154,53 @@ void writeState() {
     note(line.str());
 }
 
+/// Runs on a thread of its own, because the window has to answer in the meantime.
+void pressWidget(HWND window, std::wstring name) {
+    using Microsoft::WRL::ComPtr;
+    std::string problem = "could not press " + toUtf8(name);
+    if (SUCCEEDED(::CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+        {
+            ComPtr<IUIAutomation> automation;
+            ComPtr<IUIAutomationElement> root;
+            ComPtr<IUIAutomationElement> widget;
+            ComPtr<IUIAutomationCondition> condition;
+            VARIANT wanted{};
+            wanted.vt = VT_BSTR;
+            wanted.bstrVal = ::SysAllocString(name.c_str());
+            if (SUCCEEDED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                             IID_PPV_ARGS(&automation))) &&
+                SUCCEEDED(automation->ElementFromHandle(window, &root)) &&
+                SUCCEEDED(automation->CreatePropertyCondition(UIA_NamePropertyId, wanted, &condition))) {
+                ComPtr<IUIAutomationElementArray> found;
+                int count = 0;
+                if (SUCCEEDED(root->FindAll(TreeScope_Descendants, condition.Get(), &found)) && found) {
+                    found->get_Length(&count);
+                }
+                for (int i = 0; i < count && !problem.empty(); ++i) {
+                    ComPtr<IUIAutomationElement> candidate;
+                    ComPtr<IUIAutomationInvokePattern> invoke;
+                    ComPtr<IUIAutomationTogglePattern> toggle;
+                    ComPtr<IUIAutomationSelectionItemPattern> select;
+                    found->GetElement(i, &candidate);
+                    candidate->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&invoke));
+                    candidate->GetCurrentPatternAs(UIA_TogglePatternId, IID_PPV_ARGS(&toggle));
+                    candidate->GetCurrentPatternAs(UIA_SelectionItemPatternId, IID_PPV_ARGS(&select));
+                    if ((invoke && SUCCEEDED(invoke->Invoke())) || (toggle && SUCCEEDED(toggle->Toggle())) ||
+                        (select && SUCCEEDED(select->Select()))) {
+                        problem.clear();
+                    }
+                }
+            }
+            ::SysFreeString(wanted.bstrVal);
+        }
+        ::CoUninitialize();
+    }
+    if (!problem.empty()) {
+        note(problem);
+    }
+    pressing = false;
+}
+
 /// Every option has to accept another value and its old one.
 void tryOptions() {
     HostDialogs dialogs(host);
@@ -238,6 +294,15 @@ void step(const std::string& line) {
     } else if (action == "open") {
         const auto file = fromUtf8(rest());
         host.send(NPPM_DOOPEN, 0, reinterpret_cast<LPARAM>(file.c_str()));
+    } else if (action == "editor") {
+        unsigned message = 0;
+        long long first = 0;
+        long long second = 0;
+        words >> message >> first >> second;
+        ::SendMessageW(host.currentEditor(), message, static_cast<WPARAM>(first), static_cast<LPARAM>(second));
+    } else if (action == "insert") {
+        const auto text = rest();
+        ::SendMessageW(host.currentEditor(), SCI_REPLACESEL, 0, reinterpret_cast<LPARAM>(text.c_str()));
     } else if (action == "keymenu") {
         const auto letter = rest();
         ::PostMessageW(window, WM_SYSCOMMAND, SC_KEYMENU, letter.empty() ? 0 : letter[0]);
@@ -247,21 +312,9 @@ void step(const std::string& line) {
         unsigned id = 0;
         words >> id;
         ::PostMessageW(window, WM_SYSCOMMAND, id, 0);
-    } else if (action == "click") {
-        float x = 0, y = 0;
-        words >> x >> y;
-        const HWND themes = findWindow(L"NppThemesWindow");
-        const float scale = static_cast<float>(::GetDpiForWindow(themes)) / 96.0f;
-        const LPARAM at = MAKELPARAM(static_cast<int>(x * scale), static_cast<int>(y * scale));
-        ::SendMessageW(themes, WM_MOUSEMOVE, 0, at);
-        ::SendMessageW(themes, WM_LBUTTONDOWN, MK_LBUTTON, at);
-        const double started = now();
-        ::SendMessageW(themes, WM_LBUTTONUP, 0, at);
-        note("click took " + std::to_string(static_cast<int>(now() - started)) + " ms");
-    } else if (action == "key") {
-        int key = 0;
-        words >> key;
-        ::SendMessageW(findWindow(L"NppThemesWindow"), WM_KEYDOWN, static_cast<WPARAM>(key), 0);
+    } else if (action == "press") {
+        pressing = true;
+        std::thread(pressWidget, findWindow(L"NppThemesWindow"), fromUtf8(rest())).detach();
     } else if (action == "menubar") {
         const HMENU menu = host.mainMenu();
         for (int i = 0; i < ::GetMenuItemCount(menu); ++i) {
@@ -298,7 +351,7 @@ void step(const std::string& line) {
 }
 
 void CALLBACK onTimer(HWND, UINT, UINT_PTR timer, DWORD) {
-    if (stepping || now() < pauseUntil) {
+    if (stepping || pressing || now() < pauseUntil) {
         return;
     }
     if (position >= script.size()) {

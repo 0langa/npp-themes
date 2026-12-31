@@ -169,24 +169,7 @@ std::string NppBackend::writeStyleFile(const Look& look, bool& changed) {
     return {};
 }
 
-#include <chrono>
-#include <cstdio>
-static double T0;
-static void TT(const char* w) {
-    double n = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    FILE* f = nullptr;
-    if (w == nullptr) {
-        T0 = n;
-        return;
-    }
-    fopen_s(&f, "C:/Users/Julius/AppData/Local/Temp/claude/s/342240101670/scratchpad/host/timing.txt", "a");
-    fprintf(f, "%s %.0f\n", w, n - T0);
-    fclose(f);
-    T0 = n;
-}
 std::string NppBackend::apply(const Look& look) {
-    TT("--");
-    TT(nullptr);
     palette_ = *look.palette;
     lineSpacing_ = look.lineSpacing;
     adaptOwnLanguages_ = look.adaptOwnLanguages;
@@ -196,28 +179,21 @@ std::string NppBackend::apply(const Look& look) {
 
     // The frame goes first: Notepad++'s own redraw then already finds the new title bar and menus.
     windowStyle_.apply(palette_, look.frame);
-    TT("frame");
     if (!first || !alreadyApplied(colors, palette_)) {
-        TT("check");
         if (host_.colors() != colors || !host_.darkMode()) {
             if (!dialogs_.setColors(colors)) {
                 problem = "Notepad++ did not take over all window colors.";
             }
         }
-        TT("colors");
         bool changed = false;
         if (auto failure = writeStyleFile(look, changed); !failure.empty()) {
             return failure;
         }
-        TT("write");
         if (changed && !dialogs_.selectTheme(styleName)) {
             problem = "Notepad++ does not list the theme yet. Start it again once.";
         }
-        TT("select");
         applyToolbar(look.toolbarIcons, palette_[Slot::Icons]);
-        TT("toolbar");
         windowStyle_.refresh();
-        TT("refresh");
     } else {
         toolbar_ = {look.toolbarIcons, palette_[Slot::Icons]};
     }

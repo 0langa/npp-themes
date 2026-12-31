@@ -1,0 +1,44 @@
+# The first start of the plugin in an untouched Notepad++. The theme window opens by itself.
+place 40 40 1300 820
+wait 1000
+state
+picture main 01-original.png
+press Modern Dark
+wait 800
+state
+picture main 02-dark.png
+picture themes 03-window.png
+press Modern Light
+wait 800
+state
+picture main 04-light.png
+press Window
+wait 300
+press Merged with the menu
+wait 600
+state
+picture main 05-merged.png
+keymenu e
+wait 700
+screen menu 06-menu.png
+endmenu
+wait 300
+press Themes
+wait 300
+press Dracula
+wait 800
+picture main 07-dracula.png
+command 43001
+wait 1000
+picture dialog 08-find.png
+close dialog
+wait 300
+syscommand 61488
+wait 800
+state
+picture main 09-maximized.png
+syscommand 61728
+wait 600
+close themes
+wait 300
+exit

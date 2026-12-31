@@ -20,6 +20,8 @@ struct FrameOptions {
     Corners corners{Corners::Windows};
     int opacity{100}; // percent
     bool menus{true};
+    bool scrollBars{true};
+    bool scrollMarks{true}; // bookmarks, changes and found words in the scroll bar
 
     int rowHeight{36}; // of the merged title bar
     bool icon{true};

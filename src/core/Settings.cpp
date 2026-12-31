@@ -137,6 +137,8 @@ void readFrame(const Json& object, FrameOptions& frame) {
     reader.read("corners", cornerNames, frame.corners);
     reader.read("opacity", frame.opacity, 40, 100);
     reader.read("menus", frame.menus);
+    reader.read("scrollBars", frame.scrollBars);
+    reader.read("scrollMarks", frame.scrollMarks);
     reader.read("rowHeight", frame.rowHeight, 28, 56);
     reader.read("icon", frame.icon);
     reader.read("titleText", titleTextNames, frame.titleText);
@@ -148,6 +150,8 @@ void readFrame(const Json& object, FrameOptions& frame) {
             {"corners", nameOf(cornerNames, frame.corners)},
             {"opacity", frame.opacity},
             {"menus", frame.menus},
+            {"scrollBars", frame.scrollBars},
+            {"scrollMarks", frame.scrollMarks},
             {"rowHeight", frame.rowHeight},
             {"icon", frame.icon},
             {"titleText", nameOf(titleTextNames, frame.titleText)}};

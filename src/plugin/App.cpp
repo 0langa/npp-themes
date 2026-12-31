@@ -112,6 +112,7 @@ void App::ready() {
             settings.frame = {};
             settings.frame.titleBar = FrameOptions::TitleBar::Windows;
             settings.frame.menus = false;
+            settings.frame.scrollBars = false;
         });
         controller_->say(L"Notepad++ ended unexpectedly twice. The own title bar and menus are off, just in case.",
                          true);
