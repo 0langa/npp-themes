@@ -153,6 +153,8 @@ $typed = Get-Lines '1-first-start' '^documents '
 Assert ("$typed" -eq 'documents 2 focus=caret') "Typing: $typed"
 $options = Get-Lines '2-restart' '^options '
 Assert ("$options" -match 'failed=0$') "Options: $options"
+$texts = Get-Lines '2-restart' '^texts '
+Assert (@($texts -match '^texts entries=[1-9]\d* blank=0$').Count -eq 4) "Menus: $($texts -join ', ')"
 
 Write-Host 'Third start'
 $third = @(Invoke-Script '3-undone')

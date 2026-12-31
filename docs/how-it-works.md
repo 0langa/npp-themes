@@ -23,7 +23,7 @@ If the user has changed `stylers.xml`, it no longer has the styles of a fresh in
 | Part | How | Code |
 | --- | --- | --- |
 | Title bar, border, corners | Documented window attributes of Windows 11 | `WindowStyle` |
-| Popup menus | Taken over while open, given back unchanged when they close | `MenuPainter` |
+| Popup menus | Taken over while open, given back and measured anew by Windows when they close | `MenuPainter` |
 | Merged title bar | One more band in Notepad++'s own toolbar area. The window keeps its normal frame style, so snapping and animations work | `TitleStrip` |
 | Scroll bars of the text | A window of the same size over each original, which keeps doing the counting | `ScrollBars` |
 

@@ -9,7 +9,8 @@
 //   editor <message> <number> <number>   sends a message to the text area in use and writes the answer to the log
 //   insert <text>                    writes at the caret
 //   keymenu <letter>                 opens a menu as Alt and the letter do
-//   endmenu                          closes it
+//   textmenu                         opens the menu of the text area as a right click does
+//   endmenu                          closes the menu
 //   syscommand <number>              for example 61488 to maximize
 //   post <main|themes> <message> <first> <second>   posts a message to one of the two windows
 //   windows                          writes to the log which of the two are on the screen
@@ -19,6 +20,7 @@
 //   picture <main|menu|themes|dialog> <file>   lets the window draw itself into a file
 //   screen <main|menu|themes|dialog> <file>    copies what is on the screen
 //   menubar                          writes the names in the menu bar to the log
+//   texts                            counts the entries of the open menu, and those that show no text
 //   state                            writes colors, modes and window measures to the log
 //   look                             writes what is chosen in the dialogs of Notepad++ to the log
 //   strip                            writes what a screen reader finds in the merged title bar to the log, going to
@@ -109,13 +111,12 @@ struct Search {
     return search.found;
 }
 
-void takePicture(HWND window, const std::filesystem::path& file, bool fromScreen) {
+/// Lets a window draw itself, or copies what is on the screen.
+[[nodiscard]] bool readWindow(HWND window, BackBuffer& buffer, bool fromScreen) {
     RECT area{};
     if (window == nullptr || !::GetWindowRect(window, &area)) {
-        note("no window for " + file.filename().string());
-        return;
+        return false;
     }
-    BackBuffer buffer;
     const HDC screen = ::GetDC(nullptr);
     const HDC target = buffer.prepare(screen, area.right - area.left, area.bottom - area.top);
     if (fromScreen) {
@@ -126,9 +127,59 @@ void takePicture(HWND window, const std::filesystem::path& file, bool fromScreen
     }
     ::GdiFlush();
     ::ReleaseDC(nullptr, screen);
-    if (!testing::writePng(buffer.pixels(), buffer.width(), buffer.height(), file)) {
+    return true;
+}
+
+void takePicture(HWND window, const std::filesystem::path& file, bool fromScreen) {
+    BackBuffer buffer;
+    if (!readWindow(window, buffer, fromScreen)) {
+        note("no window for " + file.filename().string());
+    } else if (!testing::writePng(buffer.pixels(), buffer.width(), buffer.height(), file)) {
         note("could not write " + file.string());
     }
+}
+
+void countTexts() {
+    const HWND window = findWindow(L"#32768");
+    BackBuffer picture;
+    if (!readWindow(window, picture, false)) {
+        note("no window of a menu");
+        return;
+    }
+    RECT whole{};
+    ::GetWindowRect(window, &whole);
+    const auto menu = reinterpret_cast<HMENU>(::SendMessageW(window, MN_GETHMENU, 0, 0));
+    int entries = 0;
+    int blank = 0;
+    for (int i = 0; i < ::GetMenuItemCount(menu); ++i) {
+        MENUITEMINFOW info{};
+        info.cbSize = sizeof(info);
+        info.fMask = MIIM_FTYPE;
+        RECT area{};
+        if (!::GetMenuItemInfoW(menu, static_cast<UINT>(i), TRUE, &info) || (info.fType & MFT_SEPARATOR) != 0 ||
+            !::GetMenuItemRect(nullptr, menu, static_cast<UINT>(i), &area)) {
+            continue;
+        }
+        ::OffsetRect(&area, -whole.left, -whole.top);
+        const int width = area.right - area.left;
+        const int height = area.bottom - area.top;
+        // Between check marks and shortcuts, and away from the edge of the chosen entry.
+        const RECT middle{area.left + width / 10, area.top + height / 3, area.right - width * 2 / 5,
+                          area.bottom - height / 3};
+        if (middle.left < 0 || middle.top < 0 || middle.right > picture.width() || middle.bottom > picture.height()) {
+            continue; // scrolled out of sight
+        }
+        const auto pixel = [&picture](int x, int y) { return picture.pixels()[y * picture.width() + x] & 0xFFFFFF; };
+        bool written = false;
+        for (int y = middle.top; y < middle.bottom; ++y) {
+            for (int x = middle.left; x < middle.right; ++x) {
+                written = written || pixel(x, y) != pixel(middle.left, middle.top);
+            }
+        }
+        ++entries;
+        blank += written ? 0 : 1;
+    }
+    note("texts entries=" + std::to_string(entries) + " blank=" + std::to_string(blank));
 }
 
 /// Writes down where a crash happened. The symbol files have to lie beside the plugins.
@@ -531,6 +582,8 @@ void step(const std::string& line) {
     } else if (action == "keymenu") {
         const auto letter = rest();
         ::PostMessageW(window, WM_SYSCOMMAND, SC_KEYMENU, letter.empty() ? 0 : letter[0]);
+    } else if (action == "textmenu") {
+        ::PostMessageW(window, WM_CONTEXTMENU, reinterpret_cast<WPARAM>(host.currentEditor()), 0);
     } else if (action == "endmenu") {
         ::EndMenu();
     } else if (action == "syscommand") {
@@ -589,6 +642,8 @@ void step(const std::string& line) {
             }
             note(entry.str() + " )");
         }
+    } else if (action == "texts") {
+        countTexts();
     } else if (action == "picture" || action == "screen") {
         std::string what;
         words >> what;

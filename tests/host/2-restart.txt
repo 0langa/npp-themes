@@ -3,6 +3,16 @@ place 40 40 1300 820
 wait 800
 state
 picture main 10-restarted.png
+keymenu n
+wait 500
+texts
+endmenu
+wait 300
+textmenu
+wait 500
+texts
+endmenu
+wait 300
 run Themes and layout
 wait 2500
 options
@@ -22,6 +32,22 @@ state
 look
 picture main 11-own-look.png
 picture themes 12-own-look-window.png
+# Windows draws the menus again, and has never drawn these before.
+close themes
+wait 300
+keymenu n
+wait 500
+texts
+picture menu 12-own-look-menu.png
+endmenu
+wait 300
+textmenu
+wait 500
+texts
+endmenu
+wait 300
+run Themes and layout
+wait 1500
 press Dracula
 wait 1000
 look

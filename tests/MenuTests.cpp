@@ -23,7 +23,31 @@ using testing::onHiddenDesktop;
 
 struct Entry {
     std::wstring text;
-    enum class Kind : std::uint8_t { Plain, Submenu, Default } kind{Kind::Plain};
+    enum class Kind : std::uint8_t { Plain, Submenu, Default, Separator } kind{Kind::Plain};
+};
+
+struct Menu {
+    explicit Menu(const std::vector<Entry>& entries) {
+        for (const auto& entry : entries) {
+            const auto id = static_cast<UINT>(::GetMenuItemCount(handle) + 1);
+            if (entry.kind == Entry::Kind::Submenu) {
+                ::AppendMenuW(handle, MF_POPUP, reinterpret_cast<UINT_PTR>(::CreatePopupMenu()), entry.text.c_str());
+            } else {
+                ::AppendMenuW(handle, entry.kind == Entry::Kind::Separator ? MF_SEPARATOR : MF_STRING, id,
+                              entry.text.c_str());
+            }
+            if (entry.kind == Entry::Kind::Default) {
+                ::SetMenuDefaultItem(handle, id, FALSE);
+            }
+        }
+    }
+    ~Menu() {
+        ::DestroyMenu(handle);
+    }
+    Menu(const Menu&) = delete;
+    Menu& operator=(const Menu&) = delete;
+
+    HMENU handle{::CreatePopupMenu()};
 };
 
 /// An entry as it was drawn.
@@ -31,6 +55,8 @@ struct Row {
     int width{};
     int height{};
     std::vector<std::uint32_t> pixels;
+
+    friend bool operator==(const Row&, const Row&) = default;
 
     /// Whether it looks like another one in the given number of columns, counted from the left edge.
     [[nodiscard]] bool startsLike(const Row& other, int columns) const {
@@ -72,11 +98,20 @@ class MenuOwner {
     MenuOwner& operator=(const MenuOwner&) = delete;
 
     /// Opens a menu, looks at it and closes it.
-    [[nodiscard]] std::vector<Row> rowsOf(const std::vector<Entry>& entries) {
-        open(entries, TPM_NOANIMATION);
-        CHECK(rows_.size() == entries.size());
-        rows_.resize(entries.size());
+    [[nodiscard]] std::vector<Row> rowsOf(HMENU menu) {
+        const auto count = static_cast<std::size_t>(::GetMenuItemCount(menu));
+        open(menu, TPM_NOANIMATION);
+        CHECK(rows_.size() == count);
+        rows_.resize(count);
         return rows_;
+    }
+    [[nodiscard]] std::vector<Row> rowsOf(const std::vector<Entry>& entries) {
+        return rowsOf(Menu(entries).handle);
+    }
+
+    /// From now on, Windows draws the menus.
+    void turnOff() {
+        painter_.setPalette(nullptr);
     }
 
     struct Fade {
@@ -92,31 +127,19 @@ class MenuOwner {
         const HWINEVENTHOOK hook =
             ::SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, ::GetModuleHandleW(nullptr), windowShown,
                               ::GetCurrentProcessId(), ::GetCurrentThreadId(), WINEVENT_INCONTEXT);
-        open(entries, 0);
+        open(Menu(entries).handle, 0);
         ::UnhookWinEvent(hook);
         broken_ = false;
         return fade_;
     }
 
   private:
-    void open(const std::vector<Entry>& entries, UINT flags) {
-        menu_ = ::CreatePopupMenu();
-        for (const auto& entry : entries) {
-            const auto id = static_cast<UINT>(::GetMenuItemCount(menu_) + 1);
-            if (entry.kind == Entry::Kind::Submenu) {
-                ::AppendMenuW(menu_, MF_POPUP, reinterpret_cast<UINT_PTR>(::CreatePopupMenu()), entry.text.c_str());
-            } else {
-                ::AppendMenuW(menu_, MF_STRING, id, entry.text.c_str());
-            }
-            if (entry.kind == Entry::Kind::Default) {
-                ::SetMenuDefaultItem(menu_, id, FALSE);
-            }
-        }
+    void open(HMENU menu, UINT flags) {
+        menu_ = menu;
         rows_.clear();
         ::SetForegroundWindow(window_);
         ::SetTimer(window_, 1, 30, nullptr);
         ::TrackPopupMenuEx(menu_, flags, 100, 100, window_, nullptr);
-        ::DestroyMenu(menu_);
     }
 
     static void CALLBACK windowShown(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG, DWORD, DWORD) {
@@ -238,6 +261,37 @@ TEST(shortcuts_and_submenus_have_their_own_room_in_a_menu) {
                 CHECK(alone.endsLike(roomy, alone.width - plain.width));
             }
         }
+    });
+}
+
+TEST(windows_draws_its_menus_as_before_once_the_painter_is_off) {
+    onHiddenDesktop([] {
+        const std::vector<Entry> entries{{L"&Undo\tCtrl+Z"},
+                                         {L"", Entry::Kind::Separator},
+                                         {L"Open Plugins Folder\u2026"},
+                                         {L"&Themes and layout", Entry::Kind::Default},
+                                         {L"Convert Case to", Entry::Kind::Submenu}};
+        MenuOwner owner;
+        const Menu used(entries);
+        const auto themed = owner.rowsOf(used.handle);
+        owner.turnOff();
+        const auto expected = owner.rowsOf(entries);
+        CHECK(themed != expected);
+        CHECK(owner.rowsOf(used.handle) == expected);
+        CHECK(owner.rowsOf(used.handle) == expected);
+    });
+}
+
+TEST(a_long_entry_of_a_menu_keeps_all_of_its_text) {
+    onHiddenDesktop([] {
+        const std::wstring path = L"C:\\" + std::wstring(900, L'x') + L".txt";
+        MenuOwner owner;
+        const Menu menu({{path}});
+        CHECK(owner.rowsOf(menu.handle).size() == 1);
+        std::wstring text(2000, L'\0');
+        text.resize(static_cast<std::size_t>(
+            ::GetMenuStringW(menu.handle, 0, text.data(), static_cast<int>(text.size()), MF_BYPOSITION)));
+        CHECK(text == path);
     });
 }
 

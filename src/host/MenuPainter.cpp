@@ -219,9 +219,13 @@ void MenuPainter::giveBack(HMENU menu) {
                 if (reinterpret_cast<ULONG_PTR>(item.get()) == info.dwItemData) {
                     MENUITEMINFOW change{};
                     change.cbSize = sizeof(change);
-                    change.fMask = MIIM_FTYPE | MIIM_DATA;
+                    // Only a new picture, even the same one, makes Windows measure the entry again. Without that, it
+                    // leaves no room for the text of an entry that it has never drawn itself, and the entry stays
+                    // blank.
+                    change.fMask = MIIM_FTYPE | MIIM_DATA | MIIM_BITMAP;
                     change.fType = item->originalType;
                     change.dwItemData = item->originalData;
+                    change.hbmpItem = item->picture;
                     ::SetMenuItemInfoW(menu, static_cast<UINT>(i), TRUE, &change);
                     break;
                 }
