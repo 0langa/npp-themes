@@ -36,6 +36,16 @@ struct Rect {
     [[nodiscard]] constexpr bool overlaps(const Rect& other) const {
         return x < other.right() && other.x < right() && y < other.bottom() && other.y < bottom();
     }
+    /// The part inside another rectangle, without width or height when there is none.
+    [[nodiscard]] constexpr Rect clippedTo(const Rect& other) const {
+        const float left = std::max(x, other.x);
+        const float top = std::max(y, other.y);
+        return {left, top, std::max(0.0f, std::min(right(), other.right()) - left),
+                std::max(0.0f, std::min(bottom(), other.bottom()) - top)};
+    }
+    [[nodiscard]] constexpr bool empty() const {
+        return w <= 0 || h <= 0;
+    }
     [[nodiscard]] constexpr Rect inset(float dx, float dy) const {
         return {x + dx, y + dy, w - 2 * dx, h - 2 * dy};
     }

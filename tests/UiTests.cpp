@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <random>
 #include <set>
 
@@ -64,7 +65,7 @@ TEST(every_page_draws_in_every_kind_of_theme) {
             CHECK(colors.size() > 50);
             std::set<WidgetId> ids;
             for (const auto& widget : stage.window.ui().widgets()) {
-                CHECK(!widget.name.empty() || widget.role == WidgetRole::TextField);
+                CHECK(!widget.name.empty());
                 CHECK(ids.insert(widget.id).second); // two widgets with one id would act as one
             }
         }
@@ -123,6 +124,22 @@ TEST(lists_open_and_close) {
     CHECK(stage.click(L"Window corners"));
     stage.press(VK_ESCAPE);
     CHECK(!stage.window.ui().popupOpen());
+}
+
+TEST(lists_open_with_the_keyboard) {
+    Stage stage;
+    stage.window.pages().show(Page::Window);
+    stage.rest();
+    const auto corners = stage.controller.settings().frame.corners;
+    for (const int key : {VK_RETURN, VK_SPACE, VK_DOWN}) {
+        stage.window.ui().focus(stage.find(L"Window corners")->id);
+        stage.press(key);
+        stage.rest();
+        CHECK(stage.window.ui().popupOpen());
+        stage.press(VK_ESCAPE);
+        CHECK(!stage.window.ui().popupOpen());
+        CHECK(stage.controller.settings().frame.corners == corners);
+    }
 }
 
 TEST(what_a_screen_reader_uses_comes_into_view) {
@@ -319,7 +336,7 @@ TEST(colors_can_be_picked) {
     CHECK(stage.click(L"Accent"));
     CHECK(stage.window.ui().popupOpen());
     // Somewhere in the color field, which lies above the field for the number.
-    const auto number = stage.find(L"#rrggbb")->area;
+    const auto number = stage.find(L"Color value")->area;
     const Point inside{number.x + 100, number.y - 100};
     stage.frame({.mouse = inside, .pressed = true, .down = true});
     stage.frame({.mouse = inside, .down = true});
@@ -344,6 +361,82 @@ TEST(the_keyboard_reaches_everything) {
     stage.window.ui().focus(stage.find(L"With Windows")->id);
     stage.press(VK_SPACE);
     CHECK(stage.controller.settings().automation.mode == Automation::Mode::FollowWindows);
+}
+
+TEST(keys_belong_to_the_focused_slider_before_the_page) {
+    Stage stage;
+    stage.window.pages().show(Page::Window);
+    stage.rest();
+    const auto opacity = [&stage] { return stage.controller.settings().frame.opacity; };
+    const auto place = [&stage] { return stage.find(L"Opacity")->area.y; };
+    stage.window.ui().perform({.id = stage.find(L"Opacity")->id, .onlyFocus = true});
+    stage.rest();
+    const float before = place();
+    for (const auto& [key, value] : {std::pair{VK_HOME, 40}, std::pair{VK_RIGHT, 45}, std::pair{VK_UP, 50},
+                                     std::pair{VK_DOWN, 45}, std::pair{VK_LEFT, 40}, std::pair{VK_END, 100}}) {
+        stage.press(key);
+        CHECK(opacity() == value);
+    }
+    stage.rest();
+    CHECK(place() == before);
+    // They move the page when no widget needs them.
+    stage.window.ui().focus(0);
+    for (const auto& [key, moves] : {std::pair{VK_DOWN, -1}, std::pair{VK_UP, 1}, std::pair{VK_NEXT, -1},
+                                     std::pair{VK_PRIOR, 1}, std::pair{VK_END, -1}, std::pair{VK_HOME, 1}}) {
+        const float from = place();
+        stage.press(key);
+        stage.rest();
+        CHECK((place() - from) * static_cast<float>(moves) > 0);
+    }
+    CHECK(opacity() == 100);
+}
+
+TEST(a_held_tab_key_ends_where_single_presses_would) {
+    const auto place = [](Stage& stage) {
+        stage.rest();
+        const auto& all = stage.window.ui().widgets();
+        const auto focused = std::find_if(
+            all.begin(), all.end(), [&stage](const auto& widget) { return widget.id == stage.window.ui().focused(); });
+        return focused == all.end() ? Rect{} : focused->area;
+    };
+    Stage slow;
+    slow.window.pages().show(Page::Window);
+    slow.rest();
+    for (int count = 1; count <= 36; ++count) {
+        slow.press(VK_TAB);
+        const Rect expected = place(slow);
+        if (count % 4 != 0) {
+            continue;
+        }
+        Stage held;
+        held.window.pages().show(Page::Window);
+        held.rest();
+        for (int i = 0; i < count; ++i) { // faster than the page moves
+            (void)held.window.render(1080, 760, 1.0f, {.key = VK_TAB}, held.seconds += 0.03);
+        }
+        CHECK(std::fabs(place(held).y - expected.y) <= 1);
+    }
+}
+
+TEST(a_letter_opens_a_field_that_is_out_of_view) {
+    Stage stage;
+    stage.window.pages().show(Page::Window);
+    stage.rest();
+    auto& ui = stage.window.ui();
+    const WidgetId field = ui.id("layout.save");
+    const auto place = [&] {
+        const auto& all = ui.widgets();
+        return std::find_if(all.begin(), all.end(), [field](const auto& widget) { return widget.id == field; })->area;
+    };
+    ui.perform({.id = field, .onlyFocus = true});
+    stage.rest();
+    stage.frame({.mouse = {600, 400}, .wheel = -20});
+    stage.rest();
+    CHECK(place().bottom() < 0);
+    (void)stage.window.render(1080, 760, 1.0f, {.letter = L'x'}, stage.seconds += 0.01);
+    stage.rest();
+    CHECK(ui.textEdit() && ui.textEdit()->id == field);
+    CHECK(place().y > 0 && place().bottom() < 760);
 }
 
 TEST(random_use_does_no_harm) {

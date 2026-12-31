@@ -25,6 +25,7 @@ enum Command {
 
 constexpr UINT timerInterval = 5000;
 constexpr double safeAfter = 8.0; // seconds after which a start counts as survived
+constexpr UINT_PTR mainSubclass = 1;
 
 std::array<FuncItem, commandCount> commandTable{};
 
@@ -61,15 +62,20 @@ void App::attach(const NppData& data) {
     setCommand(mergeCommand, L"Merge the title bar with the menu", [] { app().toggleMergedTitleBar(); });
     setCommand(originalCommand, L"Back to Notepad++\u2019s own colors", [] { app().useOriginal(); });
     backend_.prepareStyleFile();
-    ::SetWindowSubclass(host_.window(), beforeFirstShow, 1, 0);
+    ::SetWindowSubclass(host_.window(), onMainWindow, mainSubclass, 0);
 }
 
-/// Notepad++ tells its plugins that it is ready when its window is already on the screen. Styling it then would show
-/// two different windows in a row.
-LRESULT CALLBACK App::beforeFirstShow(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR) {
-    if (message == WM_SHOWWINDOW && wParam != FALSE) {
-        ::RemoveWindowSubclass(window, beforeFirstShow, id);
-        app().prepare();
+LRESULT CALLBACK App::onMainWindow(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
+    if (message == WM_SHOWWINDOW) {
+        const bool shown = wParam != FALSE;
+        if (shown) {
+            // Notepad++ tells its plugins that it is ready when its window is already on the screen. Styling it then
+            // would show two different windows in a row.
+            app().prepare();
+        }
+        if (lParam == 0 && app().window_) { // shown or hidden by itself, as for the notification area
+            app().window_->followOwner(shown);
+        }
     }
     return ::DefSubclassProc(window, message, wParam, lParam);
 }
@@ -145,7 +151,6 @@ void App::prepare() {
 }
 
 void App::ready() {
-    ::RemoveWindowSubclass(host_.window(), beforeFirstShow, 1);
     prepare(); // unless it has happened already
     if (!backend_.complete()) {
         controller_->start();
@@ -154,12 +159,14 @@ void App::ready() {
     startedAt_ = secondsNow();
     timer_ = ::SetTimer(nullptr, 0, timerInterval, onTimer);
     updateMenu();
-    if (!controller_->settings().welcomed) {
+    // Notepad++ can start in the notification area. The welcome waits for a start that is seen.
+    if (!controller_->settings().welcomed && ::IsWindowVisible(host_.window()) != FALSE) {
         openWindow();
     }
 }
 
 void App::shutdown() {
+    ::RemoveWindowSubclass(host_.window(), onMainWindow, mainSubclass);
     if (timer_ != 0) {
         ::KillTimer(nullptr, timer_);
         timer_ = 0;

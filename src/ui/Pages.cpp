@@ -155,7 +155,8 @@ void Pages::sidebar(Ui& ui, const Rect& area) {
     auto& canvas = ui.canvas();
     const auto& colors = ui.colors();
     const Rect field{area.x + 14, area.y + 18, area.w - 28, 34};
-    if (ui.textField("search", field, L"Search everything", search_, true, symbol::search)) {
+    constexpr std::wstring_view searchName = L"Search everything";
+    if (ui.textField("search", field, searchName, searchName, search_, true, symbol::search)) {
         // Results appear while typing.
     }
     if (!search_.empty() && !(ui.textEdit() && ui.textEdit()->id == ui.id("search")) &&
@@ -546,7 +547,8 @@ void Pages::colorHeader(Ui& ui) {
     float y = side.y;
     if (own) {
         std::wstring name = fromUtf8(theme->name);
-        if (ui.textField("colors.name", {side.x, y, side.w, 34}, L"Name", name, false) && !name.empty()) {
+        if (ui.textField("colors.name", {side.x, y, side.w, 34}, L"Name of the theme", L"Name", name, false) &&
+            !name.empty()) {
             controller_.rename(toUtf8(name));
         }
         y += 40;

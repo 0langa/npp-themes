@@ -7,6 +7,9 @@
 
 #include <ole2.h>
 
+#include <initguid.h> // PROPID_ACC_NAME is in no library
+
+#include <oleacc.h>
 #include <uiautomation.h>
 #include <wrl/client.h>
 #include <wrl/implements.h>
@@ -32,6 +35,10 @@ struct Accessibility::State {
             std::find_if(widgets.begin(), widgets.end(), [id](const WidgetInfo& widget) { return widget.id == id; });
         return found == widgets.end() ? nullptr : &*found;
     }
+    /// Not while a dialog is open, which would not notice what changes behind it.
+    [[nodiscard]] bool usable() const {
+        return ::IsWindowEnabled(::GetAncestor(window, GA_ROOT)) != FALSE;
+    }
 };
 
 namespace {
@@ -40,6 +47,13 @@ using State = Accessibility::State;
 
 [[nodiscard]] BSTR toBstr(const std::wstring& text) {
     return ::SysAllocStringLen(text.data(), static_cast<UINT>(text.size()));
+}
+
+[[nodiscard]] VARIANT variantOf(const std::wstring& text) {
+    VARIANT result{};
+    result.vt = VT_BSTR;
+    result.bstrVal = toBstr(text);
+    return result;
 }
 
 [[nodiscard]] VARIANT variantOf(bool value) {
@@ -141,15 +155,19 @@ class Element : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IRawElementPr
             *result = variantOf(controlType(widget->role));
             break;
         case UIA_NamePropertyId:
-            result->vt = VT_BSTR;
-            result->bstrVal = toBstr(widget->name);
+            *result = variantOf(widget->name);
+            break;
+        case UIA_HelpTextPropertyId:
+            *result = variantOf(widget->help);
             break;
         case UIA_AutomationIdPropertyId:
-            result->vt = VT_BSTR;
-            result->bstrVal = toBstr(std::to_wstring(widget->id));
+            *result = variantOf(std::to_wstring(widget->id));
             break;
         case UIA_IsEnabledPropertyId:
-            *result = variantOf(widget->enabled);
+            *result = variantOf(widget->enabled && state_->usable());
+            break;
+        case UIA_IsOffscreenPropertyId:
+            *result = variantOf(widget->shown.empty());
             break;
         case UIA_IsKeyboardFocusablePropertyId:
             *result = variantOf(widget->focusable && widget->enabled);
@@ -207,20 +225,19 @@ class Element : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IRawElementPr
     }
     IFACEMETHODIMP SetFocus() override {
         const auto* widget = info();
-        if (widget == nullptr || !widget->focusable || !state_->perform) {
-            return UIA_E_ELEMENTNOTAVAILABLE;
+        if (widget != nullptr && !widget->focusable) {
+            return UIA_E_INVALIDOPERATION;
         }
-        state_->perform({.id = id_, .onlyFocus = true});
-        return S_OK;
+        return perform({.id = id_, .onlyFocus = true});
     }
     IFACEMETHODIMP get_FragmentRoot(IRawElementProviderFragmentRoot** root) override;
 
     // Patterns
     IFACEMETHODIMP Invoke() override {
-        return press();
+        return perform({.id = id_});
     }
     IFACEMETHODIMP Toggle() override {
-        return press();
+        return perform({.id = id_});
     }
     IFACEMETHODIMP get_ToggleState(ToggleState* toggle) override {
         const auto* widget = info();
@@ -228,10 +245,10 @@ class Element : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IRawElementPr
         return S_OK;
     }
     IFACEMETHODIMP Select() override {
-        return press();
+        return perform({.id = id_});
     }
     IFACEMETHODIMP AddToSelection() override {
-        return press();
+        return perform({.id = id_});
     }
     IFACEMETHODIMP RemoveFromSelection() override {
         return UIA_E_INVALIDOPERATION;
@@ -246,11 +263,7 @@ class Element : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IRawElementPr
         return S_OK;
     }
     IFACEMETHODIMP SetValue(double wanted) override {
-        if (info() == nullptr) {
-            return UIA_E_ELEMENTNOTAVAILABLE;
-        }
-        state_->perform({id_, static_cast<float>(wanted)});
-        return S_OK;
+        return perform({.id = id_, .number = static_cast<float>(wanted)});
     }
     IFACEMETHODIMP get_Value(double* result) override {
         return number(result, &WidgetInfo::number);
@@ -262,15 +275,17 @@ class Element : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IRawElementPr
         return number(result, &WidgetInfo::maximum);
     }
     IFACEMETHODIMP get_SmallChange(double* result) override {
-        *result = 1;
-        return S_OK;
+        return number(result, &WidgetInfo::step);
     }
     IFACEMETHODIMP get_LargeChange(double* result) override {
-        *result = 10;
-        return S_OK;
+        return number(result, &WidgetInfo::step);
     }
-    IFACEMETHODIMP SetValue(LPCWSTR) override {
-        return UIA_E_NOTSUPPORTED; // typing happens in a real edit control
+    IFACEMETHODIMP SetValue(LPCWSTR wanted) override {
+        const auto* widget = info();
+        if (widget != nullptr && widget->role != WidgetRole::TextField) {
+            return UIA_E_INVALIDOPERATION;
+        }
+        return perform({.id = id_, .text = wanted != nullptr ? wanted : L""});
     }
     IFACEMETHODIMP get_Value(BSTR* result) override {
         const auto* widget = info();
@@ -279,7 +294,7 @@ class Element : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IRawElementPr
     }
     IFACEMETHODIMP get_IsReadOnly(BOOL* readOnly) override {
         const auto* widget = info();
-        *readOnly = widget == nullptr || widget->role != WidgetRole::Slider;
+        *readOnly = widget == nullptr || (widget->role != WidgetRole::Slider && widget->role != WidgetRole::TextField);
         return S_OK;
     }
 
@@ -287,15 +302,15 @@ class Element : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IRawElementPr
     [[nodiscard]] const WidgetInfo* info() const {
         return state_->window != nullptr ? state_->find(id_) : nullptr;
     }
-    HRESULT press() {
+    HRESULT perform(const Ui::Action& action) {
         const auto* widget = info();
         if (widget == nullptr) {
             return UIA_E_ELEMENTNOTAVAILABLE;
         }
-        if (!widget->enabled) {
+        if (!widget->enabled || !state_->usable()) {
             return UIA_E_ELEMENTNOTENABLED;
         }
-        state_->perform({id_, std::nullopt});
+        state_->perform(action);
         return S_OK;
     }
     HRESULT number(double* result, float WidgetInfo::* member) const {
@@ -375,7 +390,7 @@ class Root : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IRawElementProvi
                           static_cast<float>(y - origin.y) / state_->scale};
         // The last ones are drawn on top.
         for (auto widget = state_->widgets.rbegin(); widget != state_->widgets.rend(); ++widget) {
-            if (widget->area.contains(point)) {
+            if (widget->shown.contains(point)) {
                 *fragment = Make<Element>(state_, widget->id).Detach();
                 break;
             }
@@ -432,9 +447,20 @@ Accessibility::~Accessibility() {
     state_->widgets.clear();
 }
 
+void Accessibility::setName(HWND control, const std::wstring& name) {
+    ComPtr<IAccPropServices> services;
+    if (SUCCEEDED(::CoCreateInstance(CLSID_AccPropServices, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&services)))) {
+        services->SetHwndPropStr(control, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, PROPID_ACC_NAME,
+                                 name.c_str());
+    }
+}
+
+ComPtr<IRawElementProviderSimple> Accessibility::root() const {
+    return Make<Root>(state_);
+}
+
 LRESULT Accessibility::answer(WPARAM wParam, LPARAM lParam) {
-    const auto root = Make<Root>(state_);
-    return ::UiaReturnRawElementProvider(state_->window, wParam, lParam, root.Get());
+    return ::UiaReturnRawElementProvider(state_->window, wParam, lParam, root().Get());
 }
 
 void Accessibility::update(const std::vector<WidgetInfo>& widgets, WidgetId focused, float scale) {
@@ -454,13 +480,19 @@ void Accessibility::update(const std::vector<WidgetInfo>& widgets, WidgetId focu
         for (std::size_t i = 0; i < widgets.size(); ++i) {
             const auto& old = before[i];
             const auto& now = widgets[i];
-            if (old.on == now.on && old.number == now.number) {
+            if (old.on == now.on && old.number == now.number && old.value == now.value) {
                 continue;
             }
             const auto element = Make<Element>(state_, now.id);
             VARIANT from{};
             VARIANT to{};
-            if (now.role == WidgetRole::Slider) {
+            if (hasText(now.role)) {
+                from = variantOf(old.value);
+                to = variantOf(now.value);
+                ::UiaRaiseAutomationPropertyChangedEvent(element.Get(), UIA_ValueValuePropertyId, from, to);
+                ::VariantClear(&from);
+                ::VariantClear(&to);
+            } else if (now.role == WidgetRole::Slider) {
                 from.vt = to.vt = VT_R8;
                 from.dblVal = old.number;
                 to.dblVal = now.number;

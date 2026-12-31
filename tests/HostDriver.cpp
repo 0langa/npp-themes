@@ -11,13 +11,17 @@
 //   keymenu <letter>                 opens a menu as Alt and the letter do
 //   endmenu                          closes it
 //   syscommand <number>              for example 61488 to maximize
+//   post <main|themes> <message> <first> <second>   posts a message to one of the two windows
+//   windows                          writes to the log which of the two are on the screen
+//   focus                            writes the class of the window with the keyboard focus to the log
 //   press <name>                     presses a button, card, option or page of the theme window by its name, the way
 //                                    a screen reader does
 //   picture <main|menu|themes|dialog> <file>   lets the window draw itself into a file
 //   screen <main|menu|themes|dialog> <file>    copies what is on the screen
 //   menubar                          writes the names in the menu bar to the log
 //   state                            writes colors, modes and window measures to the log
-//   strip                            writes what a screen reader finds in the merged title bar to the log
+//   strip                            writes what a screen reader finds in the merged title bar to the log, going to
+//                                    each entry on the way
 //   striprun <name>                  presses one of these
 //   click <name>                     clicks a widget of the theme window with the mouse
 //   type <text>                      types into whatever has the focus, letters and digits only
@@ -326,6 +330,8 @@ void readStrip(HWND window, std::wstring name) {
                 if (label == name &&
                     SUCCEEDED(element->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&invoke)))) {
                     invoke->Invoke();
+                } else if (name.empty()) {
+                    element->SetFocus();
                 }
             }
         }
@@ -497,6 +503,21 @@ void step(const std::string& line) {
         unsigned id = 0;
         words >> id;
         ::PostMessageW(window, WM_SYSCOMMAND, id, 0);
+    } else if (action == "post") {
+        std::string what;
+        unsigned message = 0;
+        long long first = 0;
+        long long second = 0;
+        words >> what >> message >> first >> second;
+        ::PostMessageW(what == "themes" ? findWindow(L"NppThemesWindow") : window, message, static_cast<WPARAM>(first),
+                       static_cast<LPARAM>(second));
+    } else if (action == "windows") {
+        note("windows main=" + std::to_string(::IsWindowVisible(window)) +
+             " themes=" + std::to_string(findWindow(L"NppThemesWindow") != nullptr));
+    } else if (action == "focus") {
+        wchar_t name[64]{};
+        ::GetClassNameW(::GetFocus(), name, 64);
+        note("focus " + toUtf8(name));
     } else if (action == "press") {
         pressing = true;
         std::thread(pressWidget, findWindow(L"NppThemesWindow"), fromUtf8(rest())).detach();

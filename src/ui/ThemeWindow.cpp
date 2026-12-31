@@ -37,6 +37,16 @@ constexpr float smallestHeight = 560;
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+/// Whether a key message comes from holding the key down.
+[[nodiscard]] bool isRepeated(LPARAM lParam) {
+    return (HIWORD(lParam) & KF_REPEAT) != 0;
+}
+
+/// A key that presses, accepts or closes something does so once, however long it is held down.
+[[nodiscard]] bool isHeldPress(WPARAM key, LPARAM lParam) {
+    return isRepeated(lParam) && (key == VK_RETURN || key == VK_SPACE || key == VK_ESCAPE);
+}
+
 struct FileKind {
     const wchar_t* label;
     const wchar_t* pattern;
@@ -149,6 +159,7 @@ void ThemeWindow::show(HWND owner) {
         return;
     }
     styleFrame();
+    hiddenWithOwner_ = false;
     ::ShowWindow(window_, ::IsZoomed(window_) ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
     ::SetForegroundWindow(window_);
     requestFrame();
@@ -158,13 +169,25 @@ void ThemeWindow::show(HWND owner) {
 }
 
 void ThemeWindow::hide() {
-    finishTextEdit(true);
+    finishTyping();
     controller_.change([](Settings& settings) { settings.welcomed = true; });
     controller_.flush();
-    if (window_ != nullptr && ::IsWindowVisible(window_)) {
-        const HWND owner = ::GetWindow(window_, GW_OWNER);
+    hiddenWithOwner_ = false;
+    if (visible()) {
+        // While it still has the keyboard, it can hand it over. Later, Windows may refuse and nobody would have it.
+        ::SetActiveWindow(::GetWindow(window_, GW_OWNER));
         ::ShowWindow(window_, SW_HIDE);
-        ::SetForegroundWindow(owner);
+    }
+}
+
+void ThemeWindow::followOwner(bool shown) {
+    if (shown && std::exchange(hiddenWithOwner_, false)) {
+        ::ShowWindow(window_, SW_SHOWNA);
+        requestFrame();
+    } else if (!shown && visible()) {
+        finishTyping();
+        hiddenWithOwner_ = true;
+        ::ShowWindow(window_, SW_HIDE);
     }
 }
 
@@ -184,6 +207,9 @@ void ThemeWindow::requestFrame() const {
 }
 
 void ThemeWindow::perform(const Ui::Action& action) {
+    if (editing_ != action.id) {
+        finishTyping();
+    }
     ui_.perform(action);
     frame();
     requestFrame();
@@ -349,13 +375,16 @@ void ThemeWindow::placeTextEdit() {
     if (edit_ != nullptr && editing_ != wanted->id) {
         finishTextEdit(false);
     }
-    const int fontHeight = static_cast<int>(std::lround(13 * scale_));
-    const Rect area = wanted->area;
+    const auto pixels = [this](float value) { return static_cast<LONG>(std::lround(value * scale_)); };
+    const int fontHeight = pixels(13);
+    const Rect& area = wanted->area;
+    const int width = pixels(area.right()) - pixels(area.x);
     const int height = static_cast<int>(std::lround(fontHeight * 1.45));
-    const RECT place{static_cast<LONG>(std::lround(area.x * scale_)),
-                     static_cast<LONG>(std::lround(area.center().y * scale_)) - height / 2,
-                     static_cast<LONG>(std::lround(area.right() * scale_)), 0};
-    if (edit_ == nullptr) {
+    const int left = pixels(area.x);
+    const int top = pixels(area.center().y) - height / 2;
+    const RECT place{left, top, left + width, top + height};
+    const bool opens = edit_ == nullptr;
+    if (opens) {
         editing_ = wanted->id;
         if (editFont_ != nullptr) {
             ::DeleteObject(editFont_);
@@ -363,22 +392,46 @@ void ThemeWindow::placeTextEdit() {
         editFont_ = ::CreateFontW(-fontHeight, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_NATURAL_QUALITY, DEFAULT_PITCH,
                                   Canvas::interfaceFont().c_str());
-        edit_ = ::CreateWindowExW(0, WC_EDITW, wanted->text.c_str(), WS_CHILD | ES_AUTOHSCROLL, place.left, place.top,
-                                  place.right - place.left, height, window_, nullptr, module_, nullptr);
+        edit_ = ::CreateWindowExW(0, WC_EDITW, wanted->text.c_str(), WS_CHILD | ES_AUTOHSCROLL, left, top, width,
+                                  height, window_, nullptr, module_, nullptr);
+        editShown_ = {0, 0, width, height};
+        editFresh_ = true;
         ::SetWindowSubclass(edit_, editProcedure, editSubclass, reinterpret_cast<DWORD_PTR>(this));
         ::SendMessageW(edit_, WM_SETFONT, reinterpret_cast<WPARAM>(editFont_), FALSE);
         ::SendMessageW(edit_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
         ::SendMessageW(edit_, EM_SETSEL, 0, -1);
+        Accessibility::setName(edit_, wanted->name);
+    } else {
+        RECT now{};
+        ::GetWindowRect(edit_, &now);
+        ::MapWindowPoints(nullptr, window_, reinterpret_cast<POINT*>(&now), 2);
+        if (::EqualRect(&now, &place) == FALSE) {
+            ::SetWindowPos(edit_, nullptr, left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    }
+    // A page that scrolls takes the control along, but not over what lies beside the page. Nobody sees a control whose
+    // field is out of view, and it keeps the focus and the text all the same.
+    const Rect& shown = wanted->shown;
+    const RECT page{pixels(shown.x), pixels(shown.y), pixels(shown.right()), pixels(shown.bottom())};
+    RECT part{};
+    if (::IntersectRect(&part, &place, &page) != FALSE) {
+        ::OffsetRect(&part, -left, -top);
+    }
+    if (::EqualRect(&part, &editShown_) == FALSE) {
+        editShown_ = part;
+        ::SetWindowRgn(edit_, ::CreateRectRgnIndirect(&part), TRUE);
+    }
+    if (opens) {
         ::ShowWindow(edit_, SW_SHOWNA);
         ::SetFocus(edit_);
-        return;
     }
-    RECT now{};
-    ::GetWindowRect(edit_, &now);
-    ::MapWindowPoints(nullptr, window_, reinterpret_cast<POINT*>(&now), 2);
-    if (now.left != place.left || now.top != place.top) {
-        ::SetWindowPos(edit_, nullptr, place.left, place.top, place.right - place.left, height,
-                       SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+/// Hands what has been typed to the page, as leaving the field does.
+void ThemeWindow::finishTyping() {
+    if (edit_ != nullptr) {
+        finishTextEdit(true);
+        frame();
     }
 }
 
@@ -407,6 +460,9 @@ LRESULT CALLBACK ThemeWindow::editProcedure(HWND edit, UINT message, WPARAM wPar
     case WM_GETDLGCODE:
         return DLGC_WANTALLKEYS | DLGC_WANTCHARS | DLGC_HASSETSEL;
     case WM_KEYDOWN:
+        if (isHeldPress(wParam, lParam)) {
+            return 0;
+        }
         if (wParam == VK_RETURN || wParam == VK_TAB) {
             ::PostMessageW(self.window_, editDoneMessage, TRUE, static_cast<LPARAM>(wParam));
             return 0;
@@ -424,6 +480,10 @@ LRESULT CALLBACK ThemeWindow::editProcedure(HWND edit, UINT message, WPARAM wPar
         if (wParam == VK_RETURN || wParam == VK_TAB || wParam == VK_ESCAPE || wParam == 1) {
             return 0; // these would only beep
         }
+        if (self.editFresh_ && isRepeated(lParam)) {
+            return 0; // the space that opened the field would replace what is in it
+        }
+        self.editFresh_ = false;
         break;
     case WM_KILLFOCUS:
         if (self.edit_ == edit) {
@@ -527,12 +587,15 @@ LRESULT ThemeWindow::onMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         return 0;
     case WM_MOUSELEAVE:
         tracking_ = false;
-        input_.mouse = {-1, -1};
+        if (!input_.down) { // something that is being dragged still follows the mouse
+            input_.mouse = {-1, -1};
+        }
         requestFrame();
         return 0;
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK:
         setMouse(lParam);
+        finishTyping(); // before the click closes what the field belongs to
         if (::GetFocus() != window_) {
             ::SetFocus(window_);
         }
@@ -570,6 +633,9 @@ LRESULT ThemeWindow::onMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         return 0;
     }
     case WM_KEYDOWN:
+        if (isHeldPress(wParam, lParam)) {
+            return 0;
+        }
         input_.shift = ::GetKeyState(VK_SHIFT) < 0;
         input_.control = ::GetKeyState(VK_CONTROL) < 0;
         if (wParam == VK_ESCAPE && !ui_.wantsEscape()) {

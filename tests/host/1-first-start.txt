@@ -43,6 +43,8 @@ press Merged with the menu
 wait 600
 state
 picture main 05-merged.png
+strip
+wait 500
 keymenu e
 wait 700
 screen menu 06-menu.png

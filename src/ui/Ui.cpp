@@ -97,7 +97,7 @@ void Ui::begin(Canvas& canvas, Size size, const UiColors& colors, const Input& i
     widgets_.clear();
     popupContent_.reset();
     pendingSection_.clear();
-    textEditShown_ = false;
+    textEditDrawn_ = false;
     nameRowShown_ = false;
     clip_ = {0, 0, size.w, size.h};
     scroll_ = 0;
@@ -110,6 +110,9 @@ bool Ui::end() {
     }
     if (popup_ != 0) {
         input_ = outer_;
+        if (popupFresh_) {
+            input_.key = 0; // it has opened the popup
+        }
         clip_ = {0, 0, size_.w, size_.h};
         const Popup content = *popupContent_;
         canvas_->shadow(content.area, radius);
@@ -122,7 +125,7 @@ bool Ui::end() {
         }
         popupFresh_ = false;
     }
-    if (textEdit_ && !textEditShown_) {
+    if (textEdit_ && !textEditDrawn_) {
         textEdit_.reset(); // its field is no longer on display
     }
     canceledText_ = 0;
@@ -165,11 +168,13 @@ void Ui::bringIntoView(const Rect& area) {
     if (scroll == scrolls_.end() || area.x < scrollView_.x) {
         return;
     }
-    if (area.y < scrollView_.y + 12) {
-        scroll->second.target += area.y - scrollView_.y - 60;
+    float& target = scroll->second.target;
+    const Rect there = area.moved(0, scrolled_ - target); // the page may still be on its way
+    if (there.y < scrollView_.y + 12) {
+        target += there.y - scrollView_.y - 60;
         drawAgain();
-    } else if (area.bottom() > scrollView_.bottom() - 12) {
-        scroll->second.target += area.bottom() - scrollView_.bottom() + 60;
+    } else if (there.bottom() > scrollView_.bottom() - 12) {
+        target += there.bottom() - scrollView_.bottom() + 60;
         drawAgain();
     }
 }
@@ -212,7 +217,7 @@ Ui::Interaction Ui::interact(WidgetId key, const Rect& area, bool enabled) {
             focused_ = key;
             keyboardUsed_ = true;
             action_.reset();
-        } else if (!action_->number) {
+        } else if (!action_->number && !action_->text) {
             result.clicked = true;
             action_.reset();
         }
@@ -234,9 +239,21 @@ WidgetInfo& Ui::describe(WidgetId key, WidgetRole role, const Rect& area, std::w
     info.id = key;
     info.role = role;
     info.area = area;
+    info.shown = area.clippedTo(clip_);
     info.name = name;
     widgets_.push_back(std::move(info));
     return widgets_.back();
+}
+
+void Ui::explain(std::size_t count, std::wstring_view label, std::wstring_view hint) {
+    std::wstring help(label);
+    if (!label.empty() && !hint.empty()) {
+        help += L". ";
+    }
+    help += hint;
+    for (auto widget = widgets_.end() - static_cast<std::ptrdiff_t>(count); widget != widgets_.end(); ++widget) {
+        widget->help = help;
+    }
 }
 
 void Ui::focusRing(const Rect& area, float cornerRadius, bool focused) {
@@ -273,24 +290,6 @@ void Ui::beginScroll(WidgetId key, const Rect& viewport, float padding) {
     if (viewport.contains(input_.mouse) && input_.wheel != 0) {
         scroll.target -= input_.wheel * 96.0f;
     }
-    if (!textEdit_) {
-        switch (input_.key) {
-        case VK_NEXT:
-            scroll.target += viewport.h * 0.85f;
-            break;
-        case VK_PRIOR:
-            scroll.target -= viewport.h * 0.85f;
-            break;
-        case VK_HOME:
-            scroll.target = 0;
-            break;
-        case VK_END:
-            scroll.target = limit;
-            break;
-        default:
-            break;
-        }
-    }
     scroll.target = std::clamp(scroll.target, 0.0f, limit);
     const float distance = scroll.target - scroll.offset;
     if (std::fabs(distance) < 0.5f) {
@@ -302,7 +301,8 @@ void Ui::beginScroll(WidgetId key, const Rect& viewport, float padding) {
     }
     canvas_->pushClip(viewport);
     clip_ = viewport;
-    scrollStart_ = viewport.y + padding - canvas_->snap(scroll.offset);
+    scrolled_ = canvas_->snap(scroll.offset);
+    scrollStart_ = viewport.y + padding - scrolled_;
     setColumn({viewport.x + padding, scrollStart_, viewport.w - 2 * padding, 0});
 }
 
@@ -310,10 +310,41 @@ void Ui::endScroll() {
     Scroll& scroll = scrolls_[scroll_];
     scroll.content = column_.y - scrollStart_ + 48.0f;
     const Rect& view = scrollView_;
-    if (scroll.content > view.h + 1) {
+    const float range = std::max(0.0f, scroll.content - view.h);
+
+    // The page gets the keys that no widget on it has taken.
+    float target = scroll.target;
+    switch (textEdit_ ? 0 : input_.key) {
+    case VK_UP:
+        target -= rowHeight + gap;
+        break;
+    case VK_DOWN:
+        target += rowHeight + gap;
+        break;
+    case VK_PRIOR:
+        target -= view.h * 0.85f;
+        break;
+    case VK_NEXT:
+        target += view.h * 0.85f;
+        break;
+    case VK_HOME:
+        target = 0;
+        break;
+    case VK_END:
+        target = range;
+        break;
+    default:
+        break;
+    }
+    target = std::clamp(target, 0.0f, range);
+    if (target != scroll.target) {
+        scroll.target = target;
+        drawAgain();
+    }
+
+    if (range > 1) {
         const float length = std::max(36.0f, view.h * view.h / scroll.content);
         const float travel = view.h - length - 8;
-        const float range = scroll.content - view.h;
         const Rect lane = view.rightPart(14);
         const WidgetId bar = scroll_ + 1;
         const Rect thumb{view.right() - 10, view.y + 4 + travel * scroll.offset / range, 6, length};
@@ -561,6 +592,7 @@ bool Ui::toggleRow(std::string_view key, std::wstring_view label, std::wstring_v
     const Rect area = rowBack(widget, label, hint, 44, enabled);
     const Interaction state = interact(widget, area, enabled);
     auto& description = describe(widget, WidgetRole::Toggle, area, label);
+    description.help = hint;
     description.on = value;
     description.enabled = enabled;
     if (visible(area)) {
@@ -585,7 +617,9 @@ bool Ui::segmentRow(std::string_view key, std::wstring_view label, std::wstring_
     }
     const float width = std::min(segmentsWidth(texts), column_.w * 0.62f);
     const Rect area = rowBack(id(key), label, hint, width, true);
-    return segments(key, area.inset(rowPadding, 0).rightPart(width), texts, selected);
+    const bool changed = segments(key, area.inset(rowPadding, 0).rightPart(width), texts, selected);
+    explain(texts.size(), label, hint);
+    return changed;
 }
 
 bool Ui::slide(WidgetId widget, const Rect& track, const Rect& reach, int& value, int minimum, int maximum, int step,
@@ -599,9 +633,27 @@ bool Ui::slide(WidgetId widget, const Rect& track, const Rect& reach, int& value
         const float part = std::clamp((input_.mouse.x - track.x) / track.w, 0.0f, 1.0f);
         value = limited(minimum + static_cast<int>(std::lround(part * static_cast<float>(maximum - minimum))));
     }
-    if (state.focused && (input_.key == VK_LEFT || input_.key == VK_RIGHT)) {
-        value = limited(value + (input_.key == VK_RIGHT ? step : -step));
-        input_.key = 0;
+    if (state.focused) {
+        const int key = std::exchange(input_.key, 0);
+        switch (key) {
+        case VK_LEFT:
+        case VK_DOWN:
+            value = limited(value - step);
+            break;
+        case VK_RIGHT:
+        case VK_UP:
+            value = limited(value + step);
+            break;
+        case VK_HOME:
+            value = minimum;
+            break;
+        case VK_END:
+            value = maximum;
+            break;
+        default:
+            input_.key = key; // not one for a slider
+            break;
+        }
     }
     if (action_ && action_->id == widget && action_->number) {
         value = limited(static_cast<int>(*action_->number));
@@ -648,9 +700,11 @@ bool Ui::sliderRow(std::string_view key, std::wstring_view label, std::wstring_v
         }
     }
     auto& description = describe(widget, WidgetRole::Slider, area, label);
+    description.help = hint;
     description.number = static_cast<float>(value);
     description.minimum = static_cast<float>(minimum);
     description.maximum = static_cast<float>(maximum);
+    description.step = static_cast<float>(step);
     description.value = number;
     if (visible(area)) {
         const float part = static_cast<float>(value - minimum) / static_cast<float>(std::max(1, maximum - minimum));
@@ -668,7 +722,9 @@ bool Ui::miniSlider(std::string_view key, const Rect& area, std::wstring_view la
     constexpr float valueWidth = 38;
     const Rect track{area.x + labelWidth + 6, area.center().y - 2, area.w - labelWidth - valueWidth - 14, 4};
     Interaction state;
-    bool changed = slide(widget, track, {track.x - 8, area.y, track.w + 16, area.h}, value, minimum, maximum, 2, state);
+    constexpr int step = 2;
+    bool changed =
+        slide(widget, track, {track.x - 8, area.y, track.w + 16, area.h}, value, minimum, maximum, step, state);
     if (state.hot && input_.doubleClicked && value != 0) {
         value = 0;
         changed = true;
@@ -678,6 +734,7 @@ bool Ui::miniSlider(std::string_view key, const Rect& area, std::wstring_view la
     description.number = static_cast<float>(value);
     description.minimum = static_cast<float>(minimum);
     description.maximum = static_cast<float>(maximum);
+    description.step = static_cast<float>(step);
     description.value = std::to_wstring(value);
     if (visible(area)) {
         const auto range = static_cast<float>(maximum - minimum);
@@ -698,7 +755,10 @@ bool Ui::buttonRow(std::string_view key, std::wstring_view label, std::wstring_v
     }
     const float width = canvas_->measure(text, buttonLook).w + 32;
     const Rect area = rowBack(id(key), label, hint, width, true);
-    return button(key, area.inset(rowPadding, 0).rightPart(width).centered(width, 32), text, look, 0, enabled);
+    const bool clicked =
+        button(key, area.inset(rowPadding, 0).rightPart(width).centered(width, 32), text, look, 0, enabled);
+    explain(1, label, hint);
+    return clicked;
 }
 
 // ---- Text fields ---------------------------------------------------------------------------------------------------
@@ -714,6 +774,8 @@ void Ui::textChanged(const std::wstring& text, bool finished, bool byEnter) {
     }
     if (finished) {
         textEdit_.reset();
+    } else {
+        revealText_ = true;
     }
 }
 
@@ -724,10 +786,19 @@ void Ui::cancelText() {
     }
 }
 
-bool Ui::textField(std::string_view key, const Rect& area, std::wstring_view placeholder, std::wstring& value,
-                   bool live, wchar_t symbol) {
+bool Ui::textField(std::string_view key, const Rect& area, std::wstring_view name, std::wstring_view placeholder,
+                   std::wstring& value, bool live, wchar_t symbol) {
     const WidgetId widget = id(key);
     const Interaction state = interact(widget, area);
+    if (action_ && action_->id == widget && action_->text) {
+        typed_ = {widget, *action_->text};
+        typedFinished_ = true;
+        typedByEnter_ = false;
+        action_.reset();
+        if (textEdit_ && textEdit_->id == widget) {
+            textEdit_.reset(); // or it would bring the old text back
+        }
+    }
     const bool editing = textEdit_ && textEdit_->id == widget;
     canvas_->fillRounded(area, radius, colors_.field());
     canvas_->outline(area, radius,
@@ -746,16 +817,22 @@ bool Ui::textField(std::string_view key, const Rect& area, std::wstring_view pla
         canvas_->text(value.empty() ? placeholder : std::wstring_view(value), inside, look,
                       value.empty() ? colors_.muted : colors_.text);
     }
-    describe(widget, WidgetRole::TextField, area, placeholder).value = value;
+    describe(widget, WidgetRole::TextField, area, name).value = value;
     focusRing(area, radius, state.focused && !editing);
 
-    const bool typing = state.focused && input_.letter >= L' ' && !editing;
-    if (!editing && (state.clicked || typing || (state.hot && input_.pressed))) {
-        textEdit_ = TextEdit{widget, inside, value, live};
-        textEditShown_ = true;
-    } else if (editing) {
+    const bool typing = state.focused && input_.letter >= L' ';
+    const bool opens = !editing && (state.clicked || typing || (state.hot && input_.pressed));
+    if (opens) {
+        textEdit_ = TextEdit{.id = widget, .name = std::wstring(name), .text = value, .live = live};
+        revealText_ = true;
+    }
+    if (editing || opens) {
         textEdit_->area = inside;
-        textEditShown_ = visible(area);
+        textEdit_->shown = inside.clippedTo(clip_);
+        textEditDrawn_ = true;
+        if (std::exchange(revealText_, false) && popup_ == 0) {
+            bringIntoView(area);
+        }
     }
     if (typed_ && typed_->first == widget) {
         const bool changed = value != typed_->second;
@@ -773,7 +850,10 @@ bool Ui::textRow(std::string_view key, std::wstring_view label, std::wstring_vie
         return false;
     }
     const Rect area = rowBack(id(key) + 11, label, hint, width, true);
-    return textField(key, area.inset(rowPadding, 0).rightPart(width).centered(width, 32), L"", value, false);
+    const bool changed =
+        textField(key, area.inset(rowPadding, 0).rightPart(width).centered(width, 32), label, L"", value, false);
+    explain(1, {}, hint);
+    return changed;
 }
 
 Ui::NameAnswer Ui::nameRow(std::string_view key, std::wstring_view label, std::wstring_view hint, std::wstring& name,
@@ -797,9 +877,10 @@ Ui::NameAnswer Ui::nameRow(std::string_view key, std::wstring_view label, std::w
     }
     if (nameRowOpens_ && visible(area)) {
         nameRowOpens_ = false;
-        textEdit_ = TextEdit{field, {}, name, true};
+        textEdit_ = TextEdit{.id = field, .name = std::wstring(label), .text = name, .live = true};
     }
-    const bool typed = textField(fieldKey, controls.leftPart(fieldWidth), L"Name", name, true);
+    const bool typed = textField(fieldKey, controls.leftPart(fieldWidth), label, L"Name", name, true);
+    explain(1, {}, hint);
     const auto first = name.find_first_not_of(L' ');
     const bool blank = first == std::wstring::npos;
     const Rect acceptArea{controls.x + fieldWidth + 8, controls.y, acceptWidth, controls.h};
@@ -850,6 +931,7 @@ bool Ui::listRow(std::string_view key, std::wstring_view label, std::wstring_vie
     const bool valid = selected >= 0 && selected < static_cast<int>(texts.size());
     const std::wstring_view shown = valid ? std::wstring_view(texts[static_cast<std::size_t>(selected)]) : L"";
     describe(widget, WidgetRole::List, box, label).value = shown;
+    explain(1, {}, hint);
     if (visible(area)) {
         canvas_->fillRounded(box, radius, mix(colors_.surface, colors_.surfaceHover, state.hot ? 1.0 : 0.4));
         canvas_->outline(box, radius, popup_ == widget ? colors_.accent : colors_.border);
@@ -958,6 +1040,7 @@ void Ui::drawList(const Rect& area, WidgetId widget, std::span<const std::wstrin
         }
         canvas_->text(texts[index], item.inset(12, 0), look, colors_.text);
         auto& description = describe(widget + 1000 + static_cast<WidgetId>(i), WidgetRole::Choice, item, texts[index]);
+        description.shown = item.clippedTo(view);
         description.on = i == selected;
         description.focusable = false;
         const bool asked = action_ && action_->id == description.id;
@@ -1011,6 +1094,7 @@ bool Ui::colorCell(std::string_view key, const Rect& area, std::wstring_view lab
     const WidgetId widget = id(key);
     const Contact state = contact(key, area, WidgetRole::Color, label);
     widgets_.back().value = widen(toHex(value));
+    explain(1, {}, hint);
     if (visible(area)) {
         canvas_->fillRounded(area, radius, mix(colors_.surface, colors_.surfaceHover, state.hover));
         canvas_->outline(area, radius, popup_ == widget ? colors_.accent : colors_.border, 1.0f,
@@ -1147,7 +1231,7 @@ void Ui::drawColorPicker(const Rect& area, WidgetId widget, Color value, std::sp
         }
     }
     if (textField("colorPickerValue", {entry.x + 40, entry.y, entry.w - 40 - (screenColor ? 40 : 0), entry.h},
-                  L"#rrggbb", text, false)) {
+                  L"Color value", L"#rrggbb", text, false)) {
         std::string typed = toUtf8(text);
         std::erase(typed, ' ');
         if (const auto color = parseColor(typed)) {

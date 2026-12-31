@@ -56,15 +56,18 @@ enum class WidgetRole : std::uint8_t {
 struct WidgetInfo {
     WidgetId id{};
     WidgetRole role{};
-    Rect area; // in the window, after scrolling
+    Rect area;  // in the window, after scrolling
+    Rect shown; // the part of it that is in view
     std::wstring name;
     std::wstring value;
+    std::wstring help; // what else its row says
     bool enabled{true};
     bool on{};
     bool focusable{true};
     float number{};
     float minimum{};
     float maximum{};
+    float step{};
 };
 
 enum class ButtonLook : std::uint8_t { Normal, Primary, Quiet, Danger };
@@ -89,11 +92,14 @@ class Ui {
     struct Action {
         WidgetId id{};
         std::optional<float> number{};
+        std::optional<std::wstring> text{};
         bool onlyFocus{}; // goes there without pressing it
     };
     struct TextEdit {
         WidgetId id{};
         Rect area;
+        Rect shown; // the part of it that is in view
+        std::wstring name;
         std::wstring text;
         bool live{}; // report every change rather than the final text
     };
@@ -216,8 +222,9 @@ class Ui {
     /// A button with a letter in the style it stands for, such as a bold B.
     bool letterToggle(std::string_view key, const Rect& area, std::wstring_view letter, const TextLook& look,
                       std::wstring_view name, bool on);
-    bool textField(std::string_view key, const Rect& area, std::wstring_view placeholder, std::wstring& value,
-                   bool live, wchar_t symbol = 0);
+    /// `name` is for screen readers, `placeholder` shows while the field is empty.
+    bool textField(std::string_view key, const Rect& area, std::wstring_view name, std::wstring_view placeholder,
+                   std::wstring& value, bool live, wchar_t symbol = 0);
 
     /// Something of the caller's own making that can be clicked.
     struct Contact {
@@ -262,6 +269,8 @@ class Ui {
     }
     Interaction interact(WidgetId id, const Rect& area, bool enabled = true);
     WidgetInfo& describe(WidgetId id, WidgetRole role, const Rect& area, std::wstring_view name);
+    /// Tells what the last widgets belong to, for those whose own names do not say it.
+    void explain(std::size_t count, std::wstring_view label, std::wstring_view hint);
     void focusRing(const Rect& area, float radius, bool focused);
     [[nodiscard]] Rect rowBack(WidgetId id, std::wstring_view label, std::wstring_view hint, float controlWidth,
                                bool enabled);
@@ -275,7 +284,7 @@ class Ui {
     void drawColorPicker(const Rect& area, WidgetId id, Color value, std::span<const Color> suggestions);
     [[nodiscard]] bool popupKey(int key);
     void moveFocus(int direction);
-    /// Scrolls the page so far that `area` can be seen.
+    /// Scrolls the page so far that `area` can be seen when it has come to rest.
     void bringIntoView(const Rect& area);
 
     Canvas* canvas_{};
@@ -301,6 +310,7 @@ class Ui {
     WidgetId scroll_{};
     Rect scrollView_{};
     float scrollStart_{};
+    float scrolled_{}; // how far the page is on display, in whole pixels
 
     std::wstring search_;
     std::wstring pendingSection_;
@@ -320,7 +330,8 @@ class Ui {
     std::vector<std::wstring> menuEntries_;
 
     std::optional<TextEdit> textEdit_;
-    bool textEditShown_{};
+    bool textEditDrawn_{}; // in this frame, even if out of view
+    bool revealText_{};    // the field has just been opened or typed into
     std::optional<std::pair<WidgetId, std::wstring>> typed_;
     bool typedFinished_{};
     bool typedByEnter_{};

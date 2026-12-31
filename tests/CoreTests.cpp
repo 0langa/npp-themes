@@ -1,8 +1,11 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <set>
+#include <string>
 
 #include "Check.h"
 #include "core/BuiltInThemes.h"
@@ -383,19 +386,40 @@ TEST(files_are_replaced_completely) {
 } // namespace
 } // namespace nppthemes
 
-int main() {
+/// Runs all tests, those with a word in their name (`unit-tests slider`) or every fourth one (`unit-tests 1/4`), so
+/// that four processes can share the work.
+int main(int count, char** arguments) {
     using namespace nppthemes::testing;
     ::SetConsoleOutputCP(CP_UTF8);
+    const std::string wanted = count > 1 ? arguments[1] : "";
+    std::size_t part = 1;
+    std::size_t parts = 1;
+    const bool shared = ::sscanf_s(wanted.c_str(), "%zu/%zu", &part, &parts) == 2 && parts > 0;
+    std::size_t index = 0;
+    std::size_t done = 0;
     for (const auto& test : tests()) {
+        const bool chosen =
+            shared ? index % parts == part - 1 : std::string(test.name).find(wanted) != std::string::npos;
+        ++index;
+        if (!chosen) {
+            continue;
+        }
+        ++done;
         const int before = failures;
+        const auto started = std::chrono::steady_clock::now();
         try {
             test.run();
         } catch (const std::exception& error) {
             std::cout << test.name << " threw: " << error.what() << '\n';
             ++failures;
         }
-        std::cout << (failures == before ? "ok      " : "FAILED  ") << test.name << '\n';
+        const std::chrono::duration<double> time = std::chrono::steady_clock::now() - started;
+        std::cout << (failures == before ? "ok      " : "FAILED  ") << test.name;
+        if (time.count() > 1) {
+            std::cout << " (" << static_cast<int>(time.count()) << " s)";
+        }
+        std::cout << '\n';
     }
-    std::cout << tests().size() << " tests, " << failures << " failures\n";
-    return failures == 0 ? 0 : 1;
+    std::cout << done << " tests, " << failures << " failures\n";
+    return failures == 0 && done > 0 ? 0 : 1;
 }

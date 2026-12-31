@@ -455,7 +455,7 @@ std::vector<WidgetInfo> TitleStrip::describe() const {
         widget.id = id;
         widget.role = WidgetRole::Button;
         widget.name = std::move(name);
-        widget.area = area;
+        widget.area = widget.shown = area;
         widgets.push_back(std::move(widget));
     };
     for (std::size_t i = 0; i < entries_.size(); ++i) {
@@ -683,7 +683,9 @@ LRESULT TitleStrip::onStripMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         if (static_cast<LONG>(lParam) == UiaRootObjectId) {
             if (!accessibility_) {
                 accessibility_ = std::make_unique<Accessibility>(strip_, [this](const Ui::Action& action) {
-                    ::PostMessageW(strip_, performMessage, action.id, 0); // a menu would keep the caller waiting
+                    if (!action.onlyFocus) { // reading the row must not open menus or close Notepad++
+                        ::PostMessageW(strip_, performMessage, action.id, 0); // a menu would keep the caller waiting
+                    }
                 });
                 accessibility_->update(describe(), 0, scale());
             }

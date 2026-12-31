@@ -2,11 +2,16 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <windows.h>
 
+#include <wrl/client.h>
+
 #include "ui/Ui.h"
+
+struct IRawElementProviderSimple;
 
 namespace nppthemes {
 
@@ -23,6 +28,10 @@ class Accessibility {
     [[nodiscard]] LRESULT answer(WPARAM wParam, LPARAM lParam);
     /// Takes over what the last frame showed and reports the differences.
     void update(const std::vector<WidgetInfo>& widgets, WidgetId focused, float scale);
+    /// Names a control of Windows that has no label of its own.
+    static void setName(HWND control, const std::wstring& name);
+    /// What `answer` hands out: the window with its widgets.
+    [[nodiscard]] Microsoft::WRL::ComPtr<IRawElementProviderSimple> root() const;
 
     struct State;
 

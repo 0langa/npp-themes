@@ -141,6 +141,16 @@ if ($third.Count -eq 1) {
     $problems.Add("3-undone: $($third.Count) states instead of 1")
 }
 
+Write-Host 'Notification area'
+$configuration = Join-Path $app 'config.xml'
+$changed = [System.IO.File]::ReadAllText($configuration) -replace '(<GUIConfig name="TrayIcon">)[^<]*', '$1yes'
+[System.IO.File]::WriteAllText($configuration, $changed)
+$null = Invoke-Script '5-notification-area'
+$seen = (Get-Content -LiteralPath (Join-Path $work 'log-5-notification-area.txt') -Encoding utf8) -match '^(windows|focus) '
+$expected = 'windows main=1 themes=1', 'windows main=0 themes=0', 'windows main=1 themes=1', 'focus Scintilla',
+'windows main=1 themes=0'
+Assert (($seen -join '; ') -eq ($expected -join '; ')) "Notification area: $($seen -join '; ')"
+
 if ($env:GITHUB_ACTIONS) {
     Write-Host 'High contrast'
     $contrast = @(Invoke-Script '4-high-contrast')

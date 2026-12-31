@@ -24,6 +24,8 @@ class ThemeWindow {
 
     void show(HWND owner);
     void hide();
+    /// For when Notepad++ goes to the notification area and comes back. Windows would leave this window on the screen.
+    void followOwner(bool shown);
     [[nodiscard]] bool visible() const;
     [[nodiscard]] HWND handle() const {
         return window_;
@@ -62,6 +64,7 @@ class ThemeWindow {
     void requestFrame() const;
     void placeTextEdit();
     void finishTextEdit(bool keep, bool byEnter = false);
+    void finishTyping();
     void carryOut(const Request& request);
     void styleFrame() const;
     void setIcons();
@@ -80,12 +83,15 @@ class ThemeWindow {
     HFONT editFont_{};
     HBRUSH editBrush_{};
     WidgetId editing_{};
+    RECT editShown_{}; // the part of the edit control that is not cut off
+    bool editFresh_{}; // the key that opened it may still be held down
     HICON smallIcon_{};
     HICON largeIcon_{};
     float scale_{1.0f};
     bool inFrame_{};
     bool missedFrame_{}; // asked for while another one was being drawn
     bool shownOnce_{};
+    bool hiddenWithOwner_{};
     bool tracking_{};
     Color frameColor_{};
 };
