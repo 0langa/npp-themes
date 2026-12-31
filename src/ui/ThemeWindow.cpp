@@ -427,6 +427,22 @@ void ThemeWindow::placeTextEdit() {
     }
 }
 
+/// The edit control only covers the text. A click into the rest of the field is meant for it all the same.
+bool ThemeWindow::passToTextEdit(UINT message, WPARAM wParam, LPARAM lParam) const {
+    const auto& wanted = ui_.textEdit();
+    if (edit_ == nullptr || !wanted || !wanted->field.contains(input_.mouse)) {
+        return false;
+    }
+    POINT at{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+    ::MapWindowPoints(window_, edit_, &at, 1);
+    RECT inside{};
+    ::GetClientRect(edit_, &inside);
+    at.x = std::clamp(at.x, inside.left, std::max(inside.left, inside.right - 1));
+    at.y = std::clamp(at.y, inside.top, std::max(inside.top, inside.bottom - 1));
+    ::SendMessageW(edit_, message, wParam, MAKELPARAM(at.x, at.y));
+    return true;
+}
+
 /// Hands what has been typed to the page, as leaving the field does.
 void ThemeWindow::finishTyping() {
     if (edit_ != nullptr) {
@@ -489,6 +505,9 @@ LRESULT CALLBACK ThemeWindow::editProcedure(HWND edit, UINT message, WPARAM wPar
         if (self.edit_ == edit) {
             ::PostMessageW(self.window_, editDoneMessage, TRUE, 0);
         }
+        break;
+    case WM_DESTROY:
+        Accessibility::clearName(edit);
         break;
     case WM_NCDESTROY:
         ::RemoveWindowSubclass(edit, editProcedure, id);
@@ -595,6 +614,9 @@ LRESULT ThemeWindow::onMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK:
         setMouse(lParam);
+        if (passToTextEdit(message, wParam, lParam)) {
+            return 0;
+        }
         finishTyping(); // before the click closes what the field belongs to
         if (::GetFocus() != window_) {
             ::SetFocus(window_);
@@ -707,7 +729,9 @@ LRESULT ThemeWindow::onMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     }
     case WM_SETCURSOR:
         if (LOWORD(lParam) == HTCLIENT && reinterpret_cast<HWND>(wParam) == window_) {
-            ::SetCursor(::LoadCursorW(nullptr, ui_.wantsHandCursor() ? IDC_HAND : IDC_ARROW));
+            ::SetCursor(::LoadCursorW(nullptr, ui_.wantsTextCursor()   ? IDC_IBEAM
+                                               : ui_.wantsHandCursor() ? IDC_HAND
+                                                                       : IDC_ARROW));
             return TRUE;
         }
         break;

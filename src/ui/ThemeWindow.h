@@ -63,6 +63,7 @@ class ThemeWindow {
     void present(HDC dc);
     void requestFrame() const;
     void placeTextEdit();
+    [[nodiscard]] bool passToTextEdit(UINT message, WPARAM wParam, LPARAM lParam) const;
     void finishTextEdit(bool keep, bool byEnter = false);
     void finishTyping();
     void carryOut(const Request& request);

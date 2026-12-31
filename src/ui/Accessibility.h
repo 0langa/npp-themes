@@ -28,8 +28,9 @@ class Accessibility {
     [[nodiscard]] LRESULT answer(WPARAM wParam, LPARAM lParam);
     /// Takes over what the last frame showed and reports the differences.
     void update(const std::vector<WidgetInfo>& widgets, WidgetId focused, float scale);
-    /// Names a control of Windows that has no label of its own.
+    /// Names a control of Windows that has no label of its own. The name has to be cleared before the control goes.
     static void setName(HWND control, const std::wstring& name);
+    static void clearName(HWND control);
     /// What `answer` hands out: the window with its widgets.
     [[nodiscard]] Microsoft::WRL::ComPtr<IRawElementProviderSimple> root() const;
 

@@ -455,6 +455,13 @@ void Accessibility::setName(HWND control, const std::wstring& name) {
     }
 }
 
+void Accessibility::clearName(HWND control) {
+    ComPtr<IAccPropServices> services;
+    if (SUCCEEDED(::CoCreateInstance(CLSID_AccPropServices, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&services)))) {
+        services->ClearHwndProps(control, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, &PROPID_ACC_NAME, 1);
+    }
+}
+
 ComPtr<IRawElementProviderSimple> Accessibility::root() const {
     return Make<Root>(state_);
 }

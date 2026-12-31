@@ -97,8 +97,9 @@ class Ui {
     };
     struct TextEdit {
         WidgetId id{};
-        Rect area;
-        Rect shown; // the part of it that is in view
+        Rect field; // the whole of it takes clicks
+        Rect area;  // where the text goes
+        Rect shown; // the part of that which is in view
         std::wstring name;
         std::wstring text;
         bool live{}; // report every change rather than the final text
@@ -138,6 +139,9 @@ class Ui {
     }
     [[nodiscard]] bool wantsHandCursor() const {
         return handCursor_;
+    }
+    [[nodiscard]] bool wantsTextCursor() const {
+        return textCursor_;
     }
     /// Reads the color under the mouse, anywhere on the screen.
     std::function<Color()> screenColor;
@@ -222,9 +226,10 @@ class Ui {
     /// A button with a letter in the style it stands for, such as a bold B.
     bool letterToggle(std::string_view key, const Rect& area, std::wstring_view letter, const TextLook& look,
                       std::wstring_view name, bool on);
-    /// `name` is for screen readers, `placeholder` shows while the field is empty.
+    /// `name` is for screen readers, `placeholder` shows while the field is empty. A button of the caller's can take up
+    /// the last part of the field, `reserved` wide.
     bool textField(std::string_view key, const Rect& area, std::wstring_view name, std::wstring_view placeholder,
-                   std::wstring& value, bool live, wchar_t symbol = 0);
+                   std::wstring& value, bool live, wchar_t symbol = 0, float reserved = 0);
 
     /// Something of the caller's own making that can be clicked.
     struct Contact {
@@ -296,6 +301,7 @@ class Ui {
     double lastTime_{};
     bool animating_{};
     bool handCursor_{};
+    bool textCursor_{};
     bool keyboardUsed_{};
 
     std::vector<WidgetInfo> widgets_;

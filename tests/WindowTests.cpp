@@ -35,6 +35,8 @@ void onHiddenDesktop(const std::function<void()>& run) {
         const auto name = L"nppthemes-tests-" + std::to_wstring(::GetCurrentProcessId());
         const HDESK desktop = ::CreateDesktopW(name.c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
         const bool ready = desktop != nullptr && ::SetThreadDesktop(desktop) != FALSE;
+        BYTE noKeys[256]{};
+        ::SetKeyboardState(noKeys); // a new thread starts with the keys that someone at this PC is holding down
         CHECK(ready);
         if (ready && SUCCEEDED(::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
             try {
@@ -112,7 +114,13 @@ struct OpenWindow {
     }
     void click(Point at) const {
         mouse(WM_LBUTTONDOWN, at);
-        mouse(WM_LBUTTONUP, at);
+        const HWND taken = ::GetCapture();
+        if (taken != nullptr && taken != window.handle()) {
+            ::SendMessageW(taken, WM_LBUTTONUP, 0, 0);
+            settle();
+        } else {
+            mouse(WM_LBUTTONUP, at);
+        }
     }
     void scroll(float distance) const {
         POINT at{static_cast<LONG>(600 * scale()), static_cast<LONG>(300 * scale())};
@@ -233,6 +241,64 @@ TEST(half_typed_text_survives_scrolling_and_closing) {
         ::SendMessageW(stage.window.handle(), WM_CLOSE, 0, 0);
         CHECK(!stage.window.visible() && stage.layoutSaved("abcd"));
         CHECK(::GetActiveWindow() == stage.owner);
+    });
+}
+
+TEST(a_click_beside_the_text_of_a_field_goes_on_typing) {
+    onHiddenDesktop([] {
+        OpenWindow stage(Page::Window);
+        const WidgetId field = stage.window.ui().id("layout.save");
+        stage.focus(field);
+        stage.type("abc");
+        const HWND edit = ::GetFocus();
+        const Rect area = stage.find(field)->area;
+        stage.click({area.x + 3, area.y + 3}); // the field is larger than the control in it
+        CHECK(::GetFocus() == edit && OpenWindow::textIn(edit) == L"abc");
+        CHECK(!stage.layoutSaved("abc"));
+        stage.type("x");
+        CHECK(OpenWindow::textIn(edit) == L"xabc");
+        ::SendMessageW(stage.window.handle(), WM_SETCURSOR, reinterpret_cast<WPARAM>(stage.window.handle()),
+                       MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+        CHECK(::GetCursor() == ::LoadCursorW(nullptr, IDC_IBEAM));
+        stage.click({area.x - 100, area.center().y});
+        CHECK(!stage.window.ui().textEdit() && stage.layoutSaved("xabc"));
+    });
+}
+
+TEST(the_search_can_be_cleared_with_a_click) {
+    onHiddenDesktop([] {
+        OpenWindow stage(Page::Window);
+        const WidgetId field = stage.window.ui().id("search");
+        stage.focus(field);
+        stage.type("opacity");
+        stage.press(VK_RETURN);
+        CHECK(!stage.window.ui().textEdit() && stage.find(field)->value == L"opacity");
+        const Rect clear = stage.find(stage.id(L"Clear the search"))->area;
+        stage.click(clear.center());
+        CHECK(stage.find(field)->value.empty() && !stage.window.ui().textEdit());
+        // The next search can be typed right away, and cleared while typing.
+        stage.type("tab");
+        CHECK(OpenWindow::textIn(::GetFocus()) == L"tab" && stage.find(field)->value == L"tab");
+        stage.click(clear.center());
+        CHECK(stage.find(field)->value.empty() && !stage.window.ui().textEdit());
+    });
+}
+
+TEST(a_click_on_save_takes_the_typed_name) {
+    onHiddenDesktop([] {
+        OpenWindow stage(Page::Themes);
+        const auto typeName = [&stage] {
+            stage.window.perform({.id = stage.id(L"Save as\u2026")});
+            stage.settle();
+            stage.type("mine");
+            CHECK(OpenWindow::textIn(::GetFocus()) == L"mine");
+        };
+        typeName();
+        stage.click(stage.find(stage.id(L"Cancel"))->area.center());
+        CHECK(!stage.window.ui().textEdit() && stage.controller.settings().theme == "nord");
+        typeName();
+        stage.click(stage.find(stage.id(L"Save"))->area.center());
+        CHECK(!stage.window.ui().textEdit() && stage.controller.settings().theme == "own-mine");
     });
 }
 

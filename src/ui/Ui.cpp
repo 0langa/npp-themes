@@ -76,6 +76,7 @@ void Ui::begin(Canvas& canvas, Size size, const UiColors& colors, const Input& i
     time_ = time;
     animating_ = false;
     handCursor_ = false;
+    textCursor_ = false;
 
     if (input.pressed) {
         keyboardUsed_ = false;
@@ -787,9 +788,11 @@ void Ui::cancelText() {
 }
 
 bool Ui::textField(std::string_view key, const Rect& area, std::wstring_view name, std::wstring_view placeholder,
-                   std::wstring& value, bool live, wchar_t symbol) {
+                   std::wstring& value, bool live, wchar_t symbol, float reserved) {
     const WidgetId widget = id(key);
-    const Interaction state = interact(widget, area);
+    const Rect field{area.x, area.y, area.w - reserved, area.h};
+    const Interaction state = interact(widget, field);
+    textCursor_ = textCursor_ || state.hot;
     if (action_ && action_->id == widget && action_->text) {
         typed_ = {widget, *action_->text};
         typedFinished_ = true;
@@ -811,7 +814,7 @@ bool Ui::textField(std::string_view key, const Rect& area, std::wstring_view nam
         canvas_->icon(symbol, {area.x + 8, area.y, 18, area.h}, 13, colors_.muted);
         left += 22;
     }
-    const Rect inside{left, area.y, area.right() - left - 8, area.h};
+    const Rect inside{left, area.y, field.right() - left - 8, area.h};
     if (!editing) {
         const TextLook look{.size = 13.0f};
         canvas_->text(value.empty() ? placeholder : std::wstring_view(value), inside, look,
@@ -827,6 +830,7 @@ bool Ui::textField(std::string_view key, const Rect& area, std::wstring_view nam
         revealText_ = true;
     }
     if (editing || opens) {
+        textEdit_->field = field.clippedTo(clip_);
         textEdit_->area = inside;
         textEdit_->shown = inside.clippedTo(clip_);
         textEditDrawn_ = true;

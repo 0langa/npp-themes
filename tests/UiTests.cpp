@@ -96,6 +96,52 @@ TEST(clicking_a_card_uses_the_theme) {
     CHECK(stage.controller.active() == nullptr);
 }
 
+TEST(a_click_reaches_what_lies_on_top) {
+    Stage stage;
+    auto& ui = stage.window.ui();
+    const auto pressEverything = [&stage, &ui] {
+        stage.rest();
+        std::vector<WidgetId> ids;
+        for (const auto& widget : ui.widgets()) {
+            if (widget.focusable && widget.enabled) {
+                ids.push_back(widget.id);
+            }
+        }
+        int pressed = 0;
+        for (const WidgetId id : ids) {
+            stage.frame();
+            const auto& all = ui.widgets();
+            const auto widget = std::find_if(all.begin(), all.end(), [id](const auto& w) { return w.id == id; });
+            if (widget == all.end()) {
+                continue;
+            }
+            Point at = widget->shown.center();
+            if (widget->role == WidgetRole::Slider) {
+                at.x = widget->shown.right() - 150; // it only takes up the last part of its row
+            }
+            const auto top =
+                std::find_if(all.rbegin(), all.rend(), [at](const auto& w) { return w.shown.contains(at); });
+            if (top == all.rend() || top->id != id) {
+                continue;
+            }
+            stage.frame({.mouse = at, .pressed = true, .down = true});
+            CHECK(ui.focused() == id);
+            ui.cancelText();
+            stage.frame({.mouse = {-1, -1}, .down = true}); // let go elsewhere, so it does nothing
+            stage.frame({.mouse = {-1, -1}, .released = true});
+            ++pressed;
+        }
+        return pressed;
+    };
+    for (int page = 0; page < static_cast<int>(Page::Count); ++page) {
+        stage.window.pages().show(static_cast<Page>(page));
+        CHECK(pressEverything() > 10);
+    }
+    stage.window.perform({.id = ui.id("search"), .text = L"tab"});
+    CHECK(pressEverything() > 10);
+    CHECK(stage.find(L"Clear the search") != nullptr);
+}
+
 TEST(rows_change_options) {
     Stage stage;
     CHECK(stage.click(L"Toolbar and tabs"));

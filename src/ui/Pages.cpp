@@ -156,12 +156,14 @@ void Pages::sidebar(Ui& ui, const Rect& area) {
     const auto& colors = ui.colors();
     const Rect field{area.x + 14, area.y + 18, area.w - 28, 34};
     constexpr std::wstring_view searchName = L"Search everything";
-    if (ui.textField("search", field, searchName, searchName, search_, true, symbol::search)) {
+    const float clear = search_.empty() ? 0.0f : 30.0f;
+    if (ui.textField("search", field, searchName, searchName, search_, true, symbol::search, clear)) {
         // Results appear while typing.
     }
-    if (!search_.empty() && !(ui.textEdit() && ui.textEdit()->id == ui.id("search")) &&
-        ui.iconButton("search.clear", field.rightPart(34), symbol::cancel, L"Clear the search")) {
+    if (clear > 0 &&
+        ui.iconButton("search.clear", field.rightPart(clear).inset(2, 4), symbol::cancel, L"Clear the search")) {
         search_.clear();
+        ui.focus(ui.id("search")); // typing starts a new search
     }
     float y = field.bottom() + 16;
     for (std::size_t i = 0; i < pageInfo.size(); ++i) {
