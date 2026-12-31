@@ -61,6 +61,7 @@ std::ofstream logFile;
 std::filesystem::path folder;
 double pauseUntil = 0;
 bool stepping = false;
+void* exceptionHandler = nullptr;
 std::atomic<bool> pressing = false;
 
 [[nodiscard]] double now() {
@@ -480,7 +481,7 @@ void begin() {
     };
     note("started after " + std::to_string((ticks(present) - ticks(created)) / 10000) + " ms");
     (void)::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    ::AddVectoredExceptionHandler(1, onException);
+    exceptionHandler = ::AddVectoredExceptionHandler(1, onException);
     ::SetTimer(nullptr, 0, 40, onTimer);
 }
 
@@ -505,6 +506,8 @@ extern "C" __declspec(dllexport) FuncItem* getFuncsArray(int* count) {
 extern "C" __declspec(dllexport) void beNotified(SCNotification* notification) {
     if (notification->nmhdr.code == NPPN_READY) {
         begin();
+    } else if (notification->nmhdr.code == NPPN_SHUTDOWN && exceptionHandler != nullptr) {
+        ::RemoveVectoredExceptionHandler(exceptionHandler); // Notepad++ unloads this file soon
     }
 }
 extern "C" __declspec(dllexport) LRESULT messageProc(UINT, WPARAM, LPARAM) {

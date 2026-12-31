@@ -314,7 +314,10 @@ void Canvas::icon(wchar_t symbol, const Rect& rect, float size, Color color, flo
     look.align = Align::Center;
     look.family = iconFont();
     if (const auto shaped = layout({&symbol, 1}, look, rect.w, rect.h)) {
+        // ClearType gives thin upright lines colored edges.
+        target_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         target_->DrawTextLayout(D2D1::Point2F(rect.x, rect.y), shaped.Get(), brush(color, alpha));
+        target_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_DEFAULT);
     }
 }
 

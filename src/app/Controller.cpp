@@ -607,7 +607,7 @@ std::span<const Layout> Controller::layoutPresets() {
     };
     static const std::array<Layout, 5> presets{{
         {"Classic", {.titleBar = Title::Colored}, options("1", "1", "1", "1", "1", "1", "3")},
-        {"Modern", {.titleBar = Title::Merged, .rowHeight = 38}, options("1", "1", "0", "1", "1", "0", "1")},
+        {"Modern", {.titleBar = Title::Merged, .rowHeight = 38}, options("1", "1", "1", "1", "1", "0", "1")},
         {"Compact", {.titleBar = Title::Merged, .rowHeight = 32}, options("0", "1", "1", "1", "1", "0", "1")},
         {"Minimal",
          {.titleBar = Title::Merged, .rowHeight = 34, .icon = false, .titleText = FrameOptions::TitleText::Nothing},

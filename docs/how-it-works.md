@@ -1,0 +1,41 @@
+# How it works
+
+For people who want to change the code, or to know what the plugin does to their editor.
+
+## Colors of the window
+
+In dark mode, Notepad++ draws its window with twelve colors that the user can customize under *Preferences > Dark Mode*. There is no plugin message to set them, but the Preferences dialog applies and saves a change at once. `HostDialogs` creates that dialog without letting it appear and operates its controls with the same messages a user's clicks cause. Notepad++ does the rest, exactly as if the user had done it.
+
+The controls are found by number. Notepad++'s translation files use the same numbers, so they cannot change without breaking every translation. They were the same in all 13 versions compared, from 8.5.8 to 8.9.9.1. Every access checks that the control exists and is of the right kind. An option that is missing in a version does not show up in the theme window.
+
+Style files work the same way: the plugin writes `themes\NppThemes.xml` and selects it in the hidden Style Configurator.
+
+Light themes use the same twelve colors, so dark mode stays on for them as well. `WindowStyle` then switches buttons, check boxes and scroll bars back to their light kind, and `IconTint` turns the light lines of the dark-mode icons dark.
+
+## What Windows would draw
+
+| Part | How | Code |
+| --- | --- | --- |
+| Title bar, border, corners | Documented window attributes of Windows 11 | `WindowStyle` |
+| Popup menus | Taken over while open, given back unchanged when they close | `MenuPainter` |
+| Merged title bar | One more band in Notepad++'s own toolbar area. The window keeps its normal frame style, so snapping and animations work | `TitleStrip` |
+| Scroll bars of the text | A window of the same size over each original, which keeps doing the counting | `ScrollBars` |
+
+All of it is taken away again before Notepad++ closes and when a theme is turned off.
+
+## Styles of 90 languages
+
+A theme names 26 roles such as keyword, string or tag. `StyleMap` assigns each of the 1,774 styles in Notepad++'s `stylers.model.xml` to a role by its name, including styles that later versions may add. The model of the installed version is read each time, so a new language gets its colors without an update of the plugin.
+
+## The parts of the code
+
+| Folder | Content |
+| --- | --- |
+| `src/core` | Themes, colors, style files, settings. No windows. |
+| `src/app` | What the plugin does, without Notepad++ and without a window. Tested with a stand-in for the editor. |
+| `src/ui` | The theme window: drawing, widgets, pages, screen reader support |
+| `src/host` | Everything that touches Notepad++'s windows |
+| `src/plugin` | The plugin interface and the connection of the rest |
+| `themes` | The built-in themes |
+
+`tools/theme-tool` imports and checks themes on the command line. `tests/ui-host` shows the theme window without Notepad++ or draws its pages into pictures. `tools/host-test.ps1` runs the plugin in a real Notepad++, CI does so with several versions.

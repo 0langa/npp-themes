@@ -32,7 +32,9 @@ const TextLook buttonLook{.size = 13.0f, .align = Align::Center};
 }
 
 [[nodiscard]] Color readableOn(Color background) {
-    return contrast(rgb(0xffffff), background) >= contrast(rgb(0x101010), background) ? rgb(0xffffff) : rgb(0x101010);
+    // On medium colors such as a clear blue, white looks right although black has a little more contrast.
+    const double white = contrast(rgb(0xffffff), background);
+    return white >= 3.5 || white >= contrast(rgb(0x101010), background) ? rgb(0xffffff) : rgb(0x101010);
 }
 
 } // namespace

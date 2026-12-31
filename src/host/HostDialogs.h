@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "host/Host.h"
 
@@ -61,11 +62,13 @@ class HostDialogs {
     [[nodiscard]] HWND control(int id);
     [[nodiscard]] HWND control(int id, const wchar_t* className);
     void notify(HWND control, WORD code) const;
+    void pickColor(HWND button, Color color);
 
     const Host& host_;
     HWND preferences_{};
     HWND styleConfigurator_{};
     std::unordered_map<int, HWND> controls_;
+    std::unordered_set<HWND> popups_; // color buttons whose popup exists
     bool restartRequested_{};
     bool holdRedraw_{};
     bool redrawPending_{};

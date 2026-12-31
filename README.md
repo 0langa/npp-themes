@@ -2,90 +2,60 @@
 
 [![CI](https://github.com/0langa/npp-themes/actions/workflows/ci.yml/badge.svg)](https://github.com/0langa/npp-themes/actions/workflows/ci.yml)
 
-NppThemes is a native appearance and workspace modernization plugin for Notepad++. It adds live semantic themes, a dockable Theme Studio, safe workspace profiles, portable JSON profiles, and generated native theme XML without using private Notepad++ APIs.
+Themes for the whole [Notepad++](https://notepad-plus-plus.org) window: text, menus, tabs, toolbar, title bar, scroll bars and dialogs. Dark and light, live, without a restart.
 
-## Features
+![Notepad++ with the theme Modern Dark, title and menu in one row](docs/images/modern-dark.png)
 
-- Six curated light, dark, high-contrast, and low-distraction profiles.
-- Live editor styling across both Notepad++ views.
-- Semantic colors for C-family languages, Python, JSON, HTML/XML/PHP, SQL, PowerShell, and shell languages.
-- Contrast-aware palette editing for background, foreground, accent, keyword, string, and comment roles.
-- Font family and size customization.
-- Versioned JSON import/export with input limits and validation.
-- Backward-compatible profile v2 shell preferences and individually overridable semantic shell roles.
-- Native Notepad++ theme XML generation that preserves unknown lexers and style nodes.
-- Reversible Focus and Minimal workspace profiles using documented host messages.
-- Searchable command palette for commands, themes, and open documents in both views.
-- Presentation workspace with temporary larger editor typography.
-- Opt-in title-bar, caption-text, and window-border colors through documented DWM attributes, with exact in-process restoration and High Contrast fallback.
-- Exact workspace-state restoration and startup recovery after interrupted sessions.
-- Transactional settings writes with recovery backups.
-- No telemetry, accounts, background network access, or self-updater.
+## What it does
 
-## Requirements
+- **46 themes**, 15 of them light, from Dracula, Nord, Catppuccin and Solarized to six made for Notepad++. The themes that come with Notepad++ work for the whole window too.
+- **Imports** themes for Visual Studio Code (`.json`) and Notepad++ (`.xml`). Drop the file on the theme window.
+- **Theme editor** for every color, with undo, a check for colors that are hard to read, and sliders for contrast, colorfulness, brightness and warmth.
+- **Title bar and menu in one row**, if you like. Snapping, dragging and the Alt key keep working.
+- **Scroll bars** in theme colors that show where bookmarks, changes and found words are.
+- **All look options in one window**: 55 settings from all over Notepad++'s Preferences, plus font, line spacing, window corners, opacity and more. Searchable, and applied as you click.
+- **Layouts** from Classic to Focus, and your own.
+- **Light and dark by themselves**, following Windows or the clock.
+- **A way back.** One click brings back Notepad++'s own colors, another one undoes everything.
 
-- Windows 10 or Windows 11.
-- Notepad++ 8.5.4 or newer.
-- x64 and x86 builds are tested. ARM64 is built in CI and remains provisional until hardware testing.
+![Four more themes: Paper, Catppuccin Mocha, SynthWave '84 and Solarized Light](docs/images/more-themes.png)
+
+No telemetry, no network access, no changes to Notepad++'s program files.
 
 ## Install
 
-### Release package
+You need Windows 10 or 11 and Notepad++ 8.6 or newer, 64-bit, 32-bit or ARM64.
 
-1. Download archive matching Notepad++ architecture from [Releases](https://github.com/0langa/npp-themes/releases).
-2. Create `NppThemes` folder under Notepad++ `plugins` directory.
-3. Place `NppThemes.dll` inside that folder.
-4. Restart Notepad++.
-5. Open **Plugins > NppThemes > Theme Studio...**.
+1. Download the archive for your Notepad++ from [Releases](https://github.com/0langa/npp-themes/releases). *? > About Notepad++* says whether it is 64-bit, 32-bit or ARM64.
+2. In Notepad++, choose *Settings > Import > Import plugin(s)…* and pick `NppThemes.dll` from the archive, or put it into a folder `NppThemes` inside Notepad++'s `plugins` folder.
+3. Start Notepad++ again. The theme window opens by itself the first time. Later you find it under *Plugins > NppThemes* and in the toolbar.
 
-Expected installed layout:
+Before you remove the plugin, open *Backup and about* in its window and choose *Undo all*.
 
-```text
-Notepad++/
-└─ plugins/
-   └─ NppThemes/
-      └─ NppThemes.dll
-```
+The [user guide](docs/user-guide.md) explains the rest.
 
-Plugins Admin distribution follows after public beta compatibility data is sufficient.
+![The theme window](docs/images/theme-window.png)
 
-## Quick start
+## How it works
 
-- Open Theme Studio: `Ctrl+Alt+T`.
-- Open command palette and document navigator: `Ctrl+Alt+P`.
-- Choose a preset to preview it, then select **Use preset** to persist it.
-- Adjust semantic colors or typography, then select **Apply custom profile**.
-- Toggle Focus workspace: `Ctrl+Alt+F`.
-- Toggle Minimal workspace: `Ctrl+Alt+M`.
-- Toggle Presentation workspace from command palette or Plugins menu.
-- Restore native editor and UI appearance: `Ctrl+Alt+R`.
-- Select **Install XML** to create a native theme for Notepad++ Style Configurator.
-- Enable **Theme title bar + border** for the supported whole-window frame subset. Theme Studio reports whether it is active.
+Notepad++ can color its own window in dark mode and applies the colors at once when its Preferences dialog says so. The plugin operates that dialog without showing it, so Notepad++ makes and saves every change itself. The rest, which Notepad++ leaves to Windows, the plugin colors on its own. [How it works](docs/how-it-works.md) has the details.
 
-See [User Guide](docs/user-guide/README.md), including recovery instructions and known limitations.
-Dedicated references: [Recovery and rollback](docs/recovery.md) and [Threat model](docs/threat-model.md).
-Theme contract: [Profile schema v2](docs/profile-schema-v2.md).
+## Build
 
-## Build and test
+Visual Studio 2022 with the C++ desktop workload:
 
 ```powershell
 cmake --preset x64
-cmake --build --preset x64-release --parallel
+cmake --build --preset x64-release
 ctest --preset x64-release
 ```
 
-Run isolated host smoke test without changing installed Notepad++:
+To try it in a portable copy of your Notepad++, with all checks:
 
 ```powershell
-.\tools\test-portable-host.ps1 -Architecture x64 -Configuration Release
+.\tools\host-test.ps1 -Binaries out\build\x64\bin\Release
 ```
-
-
-## Design boundary
-
-Stable builds use documented `NPPM_*`, `NPPN_*`, Scintilla, DWM, Win32, and theme/configuration contracts only. NppThemes does not subclass private Notepad++ chrome, patch binaries, or send `NPPM_INTERNAL_*` messages. The stock plugin can color supported native frame attributes, but full menu/toolbar/tab/dialog replacement requires the separate maintained shell described in the [full-window roadmap](FULL_WINDOW_THEMING_PLAN.md).
-
 
 ## License
 
-GNU General Public License v3.0. See [LICENSE](LICENSE).
+[GPL-3.0](LICENSE). Many themes are the work of others, see the [third-party notices](THIRD_PARTY_NOTICES.md).

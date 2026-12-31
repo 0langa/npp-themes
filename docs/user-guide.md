@@ -1,0 +1,83 @@
+# User guide
+
+Open the theme window with *Plugins > NppThemes > Themes and layout…* or the half-filled circle in the toolbar. Changes apply as you click. `Esc` closes the window, `Ctrl+F` searches all pages at once.
+
+## Themes
+
+Click a card to use the theme. Point at it for two more buttons:
+
+- The **star** makes it a favorite. *Next theme* and *Previous theme* in the Plugins menu then stay among your favorites.
+- The **three dots** offer to use it during the day or at night, make your own copy, save it to a file, or delete it if it is yours.
+
+*Import…* reads three kinds of files, which you can also drop on the window:
+
+| File | From |
+| --- | --- |
+| `.json` | A Visual Studio Code color theme. You find it in the extension's `themes` folder. |
+| `.xml` | A Notepad++ theme. It keeps its own colors for every language. |
+| `.json` | A theme saved by this plugin. |
+
+*Notepad++'s own look* brings back the colors from before.
+
+## Colors
+
+Change any color, and the plugin makes your own copy of the theme. The original stays as it is. `Ctrl+Z` and `Ctrl+Y` undo and redo.
+
+- In the color picker, press the pipette, drag it anywhere on the screen and let go to pick a color from there.
+- A small arrow in a color's field makes the color automatic again. Automatic colors follow from the main ones.
+- The four sliders adjust all colors at once. A double-click sets a slider back to zero.
+- If colors are hard to read, a line at the top names them and offers to fix them.
+- *Accent color* replaces the accent of every theme, by the one from Windows or your own.
+
+## Text area
+
+Font, size, line spacing, bold keywords and italic comments apply to every theme. *As set in Notepad++* leaves the choice to the Style Configurator.
+
+User-defined languages come with fixed colors that rarely suit a theme. *Fit the colors of your own languages* puts them on the theme's background and makes them readable. The language itself is not changed.
+
+## Window
+
+*Layouts* arrange the window in one click. Save your own by entering a name.
+
+*Merged with the menu* puts title, menu and window buttons into one row:
+
+- Drag the free space to move the window, double-click it to maximize.
+- `Alt` or `F10` moves into the menu, `Alt` and a letter opens one.
+- Menus that do not fit are behind the three dots. If you turn the menu bar off, a menu button stands for all of them.
+
+Right-to-left languages keep the normal title bar.
+
+## Automatic
+
+Switches between a light and a dark theme with Windows or at times you set. A theme you pick in between stays until the next switch.
+
+## Keyboard shortcuts
+
+The plugin sets none, so that it never collides with yours. Give its commands keys under *Settings > Shortcut Mapper > Plugin commands*.
+
+## Going back
+
+*Backup and about* has two buttons:
+
+- **Bring back** returns to Notepad++'s own colors. Your themes and settings stay.
+- **Undo all** also resets toolbar, tabs, margins and everything else to how it was before the plugin changed it for the first time. Do this before you remove the plugin.
+
+If Notepad++ should end unexpectedly right after two starts in a row, the plugin turns off its own title bar, menus and scroll bars by itself and tells you.
+
+## Files
+
+| What | Where |
+| --- | --- |
+| Settings | `NppThemes\settings.json` in the folder for plugin settings |
+| Your themes | `NppThemes\themes` beside it |
+| The style file Notepad++ uses | `themes\NppThemes.xml` in Notepad++'s settings folder |
+
+*Open the folder* on the page *Backup and about* takes you to the first two.
+
+## Good to know
+
+- Notepad++ runs in its dark mode while a theme is in use, for light themes too. Only there it lets its window be colored.
+- Changes in the Style Configurator go into `NppThemes.xml`. File extensions, your own keywords and the font survive a theme change, colors do not. Use the Colors page for those.
+- With a high contrast theme in Windows, the plugin leaves the window alone.
+- On Windows 10, the normal title bar can be dark or light but not colored. The merged one is colored everywhere.
+- A few options need a newer Notepad++. They only appear where they exist.

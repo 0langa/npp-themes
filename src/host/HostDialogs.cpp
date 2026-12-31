@@ -18,6 +18,7 @@ constexpr UINT colorPicked = WM_USER + 6000 + 1; // WM_PICKUP_COLOR, what its co
 constexpr int openPreferences = 48011;           // IDM_SETTING_PREFERENCE
 constexpr int openStyleConfigurator = 46001;     // IDM_LANGSTYLE_CONFIG_DLG
 constexpr UINT_PTR stayHiddenId = 1;
+constexpr int firstVersionWithoutPopup = 8890;
 
 [[nodiscard]] std::wstring className(HWND window) {
     wchar_t buffer[64]{};
@@ -35,12 +36,11 @@ LRESULT CALLBACK stayHidden(HWND window, UINT message, WPARAM wParam, LPARAM lPa
     return ::DefSubclassProc(window, message, wParam, lParam);
 }
 
-/// While it lives, dialogs open without appearing, nothing takes the focus and message boxes are skipped.
+/// While it lives, nothing takes the focus and message boxes are skipped. One dialog may open if it is expected, but it
+/// does not appear.
 class QuietScope {
   public:
-    explicit QuietScope(HWND owner, bool expectsDialog = false) : previous_(current_) {
-        owner_ = owner;
-        expectsDialog_ = expectsDialog;
+    explicit QuietScope(bool expectsDialog = false) : previous_(current_), expectsDialog_(expectsDialog) {
         current_ = this;
         if (previous_ == nullptr) { // one hook serves all nested scopes
             hook_ = ::SetWindowsHookExW(WH_CBT, hookProcedure, nullptr, ::GetCurrentThreadId());
@@ -72,7 +72,7 @@ class QuietScope {
             const auto window = reinterpret_cast<HWND>(wParam);
             const auto& created = *reinterpret_cast<CBT_CREATEWNDW*>(lParam)->lpcs;
             if ((created.style & WS_CHILD) == 0 && className(window) == L"#32770") {
-                if (self->expectsDialog_ && self->dialog_ == nullptr && created.hwndParent == self->owner_) {
+                if (self->expectsDialog_ && self->dialog_ == nullptr) {
                     self->dialog_ = window;
                     ::SetWindowSubclass(window, stayHidden, stayHiddenId, 0);
                 } else {
@@ -89,7 +89,6 @@ class QuietScope {
 
     static inline thread_local QuietScope* current_{};
     QuietScope* previous_{};
-    HWND owner_{};
     HWND dialog_{};
     HHOOK hook_{};
     bool expectsDialog_{};
@@ -211,9 +210,10 @@ HWND HostDialogs::preferences() {
         return preferences_;
     }
     controls_.clear();
+    popups_.clear();
     preferences_ = findDialog(controls::pageList, controls::darkModeCustom);
     if (preferences_ == nullptr) {
-        const QuietScope quiet(host_.window(), true);
+        const QuietScope quiet(true);
         host_.send(WM_COMMAND, openPreferences);
         preferences_ = quiet.dialog();
     }
@@ -226,7 +226,7 @@ HWND HostDialogs::styleConfigurator() {
     }
     styleConfigurator_ = findDialog(controls::themeList, controls::saveStyles);
     if (styleConfigurator_ == nullptr) {
-        const QuietScope quiet(host_.window(), true);
+        const QuietScope quiet(true);
         host_.send(WM_COMMAND, openStyleConfigurator);
         styleConfigurator_ = quiet.dialog();
     }
@@ -259,6 +259,16 @@ void HostDialogs::notify(HWND window, WORD code) const {
                    reinterpret_cast<LPARAM>(window));
 }
 
+/// Does what happens when the user picks a color in the popup of a color button.
+void HostDialogs::pickColor(HWND button, Color color) {
+    // Older versions rely on the popup being there. A click creates it, once for each button.
+    if (host_.version() < firstVersionWithoutPopup && popups_.insert(button).second) {
+        const QuietScope quiet(true);
+        ::SendMessageW(button, WM_LBUTTONDOWN, MK_LBUTTON, 0);
+    }
+    ::SendMessageW(button, colorPicked, toColorRef(color), 0);
+}
+
 std::optional<bool> HostDialogs::checked(int id) {
     const HWND button = control(id, WC_BUTTONW);
     if (button == nullptr) {
@@ -275,7 +285,7 @@ bool HostDialogs::setChecked(int id, bool on) {
     if ((::SendMessageW(button, BM_GETCHECK, 0, 0) == BST_CHECKED) == on) {
         return true;
     }
-    const QuietScope quiet(host_.window());
+    const QuietScope quiet;
     ::SendMessageW(button, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
     notify(button, BN_CLICKED);
     restartRequested_ = restartRequested_ || quiet.skippedMessage();
@@ -290,7 +300,7 @@ bool HostDialogs::choose(int id) {
     if (::SendMessageW(button, BM_GETCHECK, 0, 0) == BST_CHECKED) {
         return true;
     }
-    const QuietScope quiet(host_.window());
+    const QuietScope quiet;
     const HWND page = ::GetParent(button);
     for (HWND other = ::GetNextDlgGroupItem(page, button, FALSE); other != nullptr && other != button;
          other = ::GetNextDlgGroupItem(page, other, FALSE)) {
@@ -324,7 +334,7 @@ bool HostDialogs::setComboIndex(int id, int index) {
     if (::SendMessageW(combo, CB_GETCURSEL, 0, 0) == index) {
         return true;
     }
-    const QuietScope quiet(host_.window());
+    const QuietScope quiet;
     ::SendMessageW(combo, CB_SETCURSEL, static_cast<WPARAM>(index), 0);
     notify(combo, CBN_SELCHANGE);
     return true;
@@ -356,7 +366,7 @@ bool HostDialogs::setSliderValue(int id, int value) {
     if (::SendMessageW(slider, TBM_GETPOS, 0, 0) == value) {
         return true;
     }
-    const QuietScope quiet(host_.window());
+    const QuietScope quiet;
     ::SendMessageW(slider, TBM_SETPOS, TRUE, value);
     ::SendMessageW(::GetParent(slider), WM_HSCROLL, MAKEWPARAM(TB_THUMBPOSITION, value),
                    reinterpret_cast<LPARAM>(slider));
@@ -379,7 +389,7 @@ bool HostDialogs::setText(int id, const std::wstring& value, WORD notification) 
     if (edit == nullptr) {
         return false;
     }
-    const QuietScope quiet(host_.window());
+    const QuietScope quiet;
     ::SetWindowTextW(edit, value.c_str());
     if (notification != EN_CHANGE) {
         notify(edit, notification); // changing the text has already sent EN_CHANGE
@@ -424,7 +434,7 @@ bool HostDialogs::setColors(const HostColors& colors) {
         return false;
     }
     {
-        const QuietScope quiet(host_.window());
+        const QuietScope quiet;
         holdRedraw_ = true;
         redrawPending_ = false;
         for (const auto& entry : entries) {
@@ -435,7 +445,7 @@ bool HostDialogs::setColors(const HostColors& colors) {
             const HWND label = control(entry.label);
             const HWND button = label != nullptr ? colorButtonAt(::GetParent(label), label, true) : nullptr;
             if (button != nullptr) {
-                ::SendMessageW(button, colorPicked, toColorRef(colors[index]), 0);
+                pickColor(button, colors[index]);
             }
         }
         holdRedraw_ = false;
@@ -452,10 +462,10 @@ bool HostDialogs::setToolbarColor(Color color, bool whole) {
     if (anchor == nullptr) {
         return false;
     }
-    const QuietScope quiet(host_.window());
+    const QuietScope quiet;
     choose(whole ? controls::toolbarColorWhole : controls::toolbarColorPartial);
     choose(controls::toolbarColorCustom);
-    ::SendMessageW(anchor, colorPicked, toColorRef(color), 0);
+    pickColor(anchor, color);
     return true;
 }
 
@@ -475,7 +485,7 @@ bool HostDialogs::selectTheme(const std::wstring& name) {
     if (index == CB_ERR) {
         return false;
     }
-    const QuietScope quiet(host_.window());
+    const QuietScope quiet;
     ::SendMessageW(list, CB_SETCURSEL, static_cast<WPARAM>(index), 0);
     notify(list, CBN_SELCHANGE);
     // Without saving, Notepad++ goes back to the previous theme at the next start.

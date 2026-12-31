@@ -30,7 +30,9 @@ if (Test-Path -LiteralPath $work) {
 New-Item -ItemType Directory -Path $app -Force | Out-Null
 
 $binaryFolder = Resolve-Path -LiteralPath $Binaries
-Get-ChildItem -LiteralPath $NotepadFolder -Force | Where-Object Name -NotIn 'plugins', 'config.xml', 'session.xml', 'stylers.xml' |
+# Without its updater, an old version does not stop the test with an offer to update.
+$skipped = 'plugins', 'updater', 'config.xml', 'session.xml', 'stylers.xml'
+Get-ChildItem -LiteralPath $NotepadFolder -Force | Where-Object Name -NotIn $skipped |
     Copy-Item -Destination $app -Recurse -Force
 New-Item -ItemType File -Path (Join-Path $app 'doLocalConf.xml') -Force | Out-Null
 foreach ($plugin in 'NppThemes', 'HostDriver') {
