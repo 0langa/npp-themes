@@ -17,6 +17,7 @@
 //   screen <main|menu|themes|dialog> <file>    copies what is on the screen
 //   menubar                          writes the names in the menu bar to the log
 //   state                            writes colors, modes and window measures to the log
+//   resources                        writes the number of Windows objects and the memory in use to the log
 //   options                          changes every option there and back and logs what did not work
 //   close <menu|themes|dialog>       closes a window
 //   exit                             closes Notepad++
@@ -34,7 +35,9 @@
 
 #include <windows.h>
 
+#include <dbghelp.h>
 #include <ole2.h>
+#include <psapi.h>
 #include <uiautomation.h>
 
 #include "PluginInterface.h"
@@ -112,6 +115,65 @@ void takePicture(HWND window, const std::filesystem::path& file, bool fromScreen
     }
 }
 
+/// Writes down where a crash happened. The symbol files have to lie beside the plugins.
+LONG CALLBACK onException(EXCEPTION_POINTERS* exception) {
+    static std::atomic<bool> reported = false;
+    const DWORD code = exception->ExceptionRecord->ExceptionCode;
+    const bool serious = code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_ILLEGAL_INSTRUCTION ||
+                         code == EXCEPTION_STACK_OVERFLOW || code == EXCEPTION_INT_DIVIDE_BY_ZERO;
+    if (!serious || reported.exchange(true)) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    const HANDLE process = ::GetCurrentProcess();
+    std::ostringstream text;
+    text << "exception " << std::hex << code;
+    ::SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+    ::SymInitialize(process, (folder / "app/plugins/NppThemes").string().c_str(), TRUE);
+    CONTEXT context = *exception->ContextRecord;
+    STACKFRAME64 frame{};
+    frame.AddrPC.Mode = frame.AddrFrame.Mode = frame.AddrStack.Mode = AddrModeFlat;
+#if defined(_M_X64)
+    constexpr DWORD machine = IMAGE_FILE_MACHINE_AMD64;
+    frame.AddrPC.Offset = context.Rip;
+    frame.AddrFrame.Offset = context.Rbp;
+    frame.AddrStack.Offset = context.Rsp;
+#elif defined(_M_ARM64)
+    constexpr DWORD machine = IMAGE_FILE_MACHINE_ARM64;
+    frame.AddrPC.Offset = context.Pc;
+    frame.AddrFrame.Offset = context.Fp;
+    frame.AddrStack.Offset = context.Sp;
+#else
+    constexpr DWORD machine = IMAGE_FILE_MACHINE_I386;
+    frame.AddrPC.Offset = context.Eip;
+    frame.AddrFrame.Offset = context.Ebp;
+    frame.AddrStack.Offset = context.Esp;
+#endif
+    for (int i = 0; i < 40 && ::StackWalk64(machine, process, ::GetCurrentThread(), &frame, &context, nullptr,
+                                            ::SymFunctionTableAccess64, ::SymGetModuleBase64, nullptr);
+         ++i) {
+        const DWORD64 address = frame.AddrPC.Offset;
+        alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 512]{};
+        auto& symbol = *reinterpret_cast<SYMBOL_INFO*>(buffer);
+        symbol.SizeOfStruct = sizeof(SYMBOL_INFO);
+        symbol.MaxNameLen = 511;
+        IMAGEHLP_MODULE64 module{};
+        module.SizeOfStruct = sizeof(module);
+        IMAGEHLP_LINE64 line{};
+        line.SizeOfStruct = sizeof(line);
+        DWORD64 offset = 0;
+        DWORD column = 0;
+        ::SymGetModuleInfo64(process, address, &module);
+        text << "\n    " << module.ModuleName << "!"
+             << (::SymFromAddr(process, address, &offset, &symbol) ? symbol.Name : "?") << "+" << offset;
+        if (::SymGetLineFromAddr64(process, address, &column, &line)) {
+            text << "  " << std::filesystem::path(line.FileName).filename().string() << ":" << std::dec
+                 << line.LineNumber << std::hex;
+        }
+    }
+    note(text.str());
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 /// Finds a command of NppThemes in the Plugins menu.
 [[nodiscard]] UINT findCommand(HMENU menu, const std::wstring& text, bool inside) {
     for (int i = 0; i < ::GetMenuItemCount(menu); ++i) {
@@ -152,6 +214,29 @@ void writeState() {
          << " menu=" << (::GetMenu(window) != nullptr) << " zoomed=" << ::IsZoomed(window) << " style=" << std::hex
          << ::GetWindowLongPtrW(window, GWL_STYLE);
     note(line.str());
+    ::EnumThreadWindows(
+        ::GetCurrentThreadId(),
+        [](HWND dialog, LPARAM) -> BOOL {
+            wchar_t name[64]{};
+            ::GetClassNameW(dialog, name, 64);
+            if (::IsWindowVisible(dialog) && ::wcscmp(name, L"#32770") == 0) {
+                std::wstring text;
+                ::EnumChildWindows(
+                    dialog,
+                    [](HWND child, LPARAM result) -> BOOL {
+                        wchar_t part[256]{};
+                        ::GetWindowTextW(child, part, 256);
+                        *reinterpret_cast<std::wstring*>(result) += std::wstring(L" | ") + part;
+                        return TRUE;
+                    },
+                    reinterpret_cast<LPARAM>(&text));
+                wchar_t title[256]{};
+                ::GetWindowTextW(dialog, title, 256);
+                note("dialog " + toUtf8(title) + toUtf8(text.substr(0, 400)));
+            }
+            return TRUE;
+        },
+        0);
 }
 
 /// Runs on a thread of its own, because the window has to answer in the meantime.
@@ -340,6 +425,14 @@ void step(const std::string& line) {
         ::PostMessageW(findWindow(what == "themes" ? L"NppThemesWindow" : L"#32770"), WM_CLOSE, 0, 0);
     } else if (action == "state") {
         writeState();
+    } else if (action == "resources") {
+        PROCESS_MEMORY_COUNTERS_EX memory{};
+        memory.cb = sizeof(memory);
+        ::GetProcessMemoryInfo(::GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory),
+                               sizeof(memory));
+        note("resources gdi=" + std::to_string(::GetGuiResources(::GetCurrentProcess(), GR_GDIOBJECTS)) +
+             " user=" + std::to_string(::GetGuiResources(::GetCurrentProcess(), GR_USEROBJECTS)) +
+             " memory=" + std::to_string(memory.PrivateUsage / 1024 / 1024) + " MB");
     } else if (action == "options") {
         tryOptions();
     } else if (action == "exit") {
@@ -377,8 +470,17 @@ void begin() {
         script.push_back(line);
     }
     logFile.open(folder / L"log.txt", std::ios::trunc);
-    note("started");
+    FILETIME created{};
+    FILETIME unused{};
+    FILETIME present{};
+    ::GetProcessTimes(::GetCurrentProcess(), &created, &unused, &unused, &unused);
+    ::GetSystemTimePreciseAsFileTime(&present);
+    const auto ticks = [](const FILETIME& time) {
+        return static_cast<long long>(time.dwHighDateTime) << 32 | time.dwLowDateTime;
+    };
+    note("started after " + std::to_string((ticks(present) - ticks(created)) / 10000) + " ms");
     (void)::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    ::AddVectoredExceptionHandler(1, onException);
     ::SetTimer(nullptr, 0, 40, onTimer);
 }
 

@@ -37,6 +37,7 @@ foreach ($plugin in 'NppThemes', 'HostDriver') {
     $folder = Join-Path $app "plugins\$plugin"
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $binaryFolder "$plugin.dll") -Destination $folder
+    Copy-Item -LiteralPath (Join-Path $binaryFolder "$plugin.pdb") -Destination $folder -ErrorAction SilentlyContinue
 }
 $sample = Join-Path $work 'sample.py'
 "import re`n`n# A comment`ndef first(name: str) -> int:`n    return len(name) + 42`n" | Set-Content -LiteralPath $sample -Encoding utf8
@@ -67,7 +68,7 @@ function Invoke-Script([string]$Script) {
     Copy-Item -LiteralPath $log -Destination (Join-Path $work "log-$Script.txt") -ErrorAction SilentlyContinue
     $lines | ForEach-Object { Write-Host "  $_" }
     Assert ($lines -contains 'done') "${Script}: the script did not reach its end"
-    foreach ($line in $lines -match '^(could not|no window|no command|unknown step)') {
+    foreach ($line in $lines -match '^(could not|no window|no command|unknown step|exception)') {
         $script:problems.Add("${Script}: $line")
     }
     # "state name=value name=value ..."

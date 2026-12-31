@@ -246,19 +246,25 @@ void IconTint::paintTabs(HWND window) {
         ::DefSubclassProc(window, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(target), PRF_CLIENT);
         ::GdiFlush();
 
+        // Two buttons of 16 units with 4 between them, centered in the thickness of the tab, at its right or upper end.
         const bool vertical = (::GetWindowLongPtrW(window, GWL_STYLE) & TCS_VERTICAL) != 0;
-        const int reach = ::MulDiv(48, static_cast<int>(::GetDpiForWindow(window)), 96);
+        const auto scaled = [dpi = static_cast<int>(::GetDpiForWindow(window))](int value) {
+            return ::MulDiv(value, dpi, 96);
+        };
         const int count = static_cast<int>(::SendMessageW(window, TCM_GETITEMCOUNT, 0, 0));
         for (int i = 0; i < count; ++i) {
             RECT tab{};
             ::SendMessageW(window, TCM_GETITEMRECT, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&tab));
+            const int thickness = vertical ? tab.right - tab.left : tab.bottom - tab.top;
+            const int border = std::max(0, (thickness - scaled(16)) / 2);
             if (vertical) {
-                tab.bottom = std::min(tab.bottom, tab.top + reach);
+                tab.bottom = std::min<LONG>(tab.bottom, tab.top + border + scaled(36));
+                ::InflateRect(&tab, -border, 0);
             } else {
-                tab.left = std::max(tab.left, tab.right - reach);
-                tab.top += (tab.bottom - tab.top) / 4; // below the accent line
+                tab.left = std::max<LONG>(tab.left, tab.right - border - scaled(36));
+                ::InflateRect(&tab, 0, -border);
+                ::OffsetRect(&tab, 0, scaled(2)); // the accent line pushes everything down a little
             }
-            ::InflateRect(&tab, -1, -1);
             RECT shown{};
             if (::IntersectRect(&shown, &tab, &client)) {
                 strengthen(shown, buffer_);
