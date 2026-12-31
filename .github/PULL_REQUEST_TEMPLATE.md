@@ -1,23 +1,8 @@
-## Summary
+## What changes, and why
 
-Describe user problem and behavior change.
+## How it was tested
 
-## Verification
+- [ ] Unit tests (`ctest --preset x64-release`)
+- [ ] `tools/host-test.ps1` in a real Notepad++, if the plugin's behavior changes
 
-- [ ] x64 Debug build and tests
-- [ ] x64 Release build and tests
-- [ ] x86 build/tests when ABI, Win32, serialization, or packaging changed
-- [ ] Portable Notepad++ smoke test when plugin behavior changed
-
-Commands/results:
-
-## Impact
-
-- Notepad++ or architecture compatibility:
-- Persistent settings/recovery:
-- Accessibility/DPI:
-- Security/privacy:
-
-## Visual changes
-
-Attach screenshots when Theme Studio or editor appearance changed.
+Pictures help when something looks different.

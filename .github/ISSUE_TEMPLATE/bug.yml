@@ -44,6 +44,6 @@ body:
     validations:
       required: true
   - type: textarea
-    id: recovery
+    id: undo
     attributes:
-      label: Recovery attempted
+      label: Is it gone after "Undo all" on the page "Backup and about"?
