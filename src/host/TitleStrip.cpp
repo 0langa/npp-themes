@@ -97,10 +97,8 @@ bool TitleStrip::attach(HINSTANCE module) {
     }
     ::SetWindowSubclass(bands_, bandProcedure, bandSubclassId, reinterpret_cast<DWORD_PTR>(this));
 
-    menuWasShown_ = ::GetMenu(window) != nullptr;
-    if (menuWasShown_) {
-        ::SetMenu(window, nullptr); // Notepad++'s own setting stays "shown", so it is back without the plugin
-    }
+    menuHidden_ = ::GetMenu(window) == nullptr;
+    dropMenuBar();
     setLineBreak(bands_, 0, true);
     REBARBANDINFOW band{};
     band.cbSize = sizeof(band);
@@ -135,7 +133,7 @@ void TitleStrip::detach() {
     }
     ::DestroyWindow(strip);
     if (::IsWindow(window)) {
-        if (menuWasShown_ && ::GetMenu(window) == nullptr) {
+        if (!menuHidden_ && ::GetMenu(window) == nullptr) {
             ::SetMenu(window, menu_);
         }
         ::SetWindowPos(window, nullptr, 0, 0, 0, 0,
@@ -185,6 +183,13 @@ bool TitleStrip::frameApplies() const {
 int TitleStrip::frameThickness() const {
     const UINT dpi = ::GetDpiForWindow(host_.window());
     return ::GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+}
+
+/// Takes the menu bar out of the window. Notepad++'s own setting stays "shown", so it is back without the plugin.
+void TitleStrip::dropMenuBar() const {
+    if (::GetMenu(host_.window()) != nullptr) {
+        ::SetMenu(host_.window(), nullptr);
+    }
 }
 
 // ---- Layout --------------------------------------------------------------------------------------------------------
@@ -238,7 +243,7 @@ void TitleStrip::arrange() {
     const float top = std::max(2.0f, (height_ - 28.0f) / 2);
     const float entryHeight = height_ - 2 * top;
     overflowArea_ = {};
-    bool full = false;
+    bool full = menuHidden_ && !keyboardMode_;
     for (auto& entry : entries_) {
         const float entryWidth =
             entry.symbol != 0 ? 28.0f : canvas_.measure(entry.label, entryLook).w + 2 * entryPadding;
@@ -404,7 +409,7 @@ void TitleStrip::paint(HDC dc) {
     }
     if (overflowArea_.w > 0) {
         drawEntryBack(overflowArea_, hotEntry_ == overflowEntry, openEntry_ == overflowEntry);
-        canvas_.icon(symbol::more, overflowArea_, 12, palette_[Slot::TitleText]);
+        canvas_.icon(menuHidden_ ? symbol::menu : symbol::more, overflowArea_, 12, palette_[Slot::TitleText]);
     }
     drawTitle(titleArea_);
     drawWindowButton(HTMINBUTTON, symbol::minimize);
@@ -895,12 +900,17 @@ std::optional<LRESULT> TitleStrip::handle(HWND window, UINT message, WPARAM wPar
         if (attached()) {
             if (message == WM_SIZE) {
                 ::SetWindowPos(strip_, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE);
-                if (::GetMenu(window) != nullptr) {
-                    ::SetMenu(window, nullptr); // Notepad++ put its menu bar back
-                }
+                dropMenuBar(); // Notepad++ may have put it back
             }
             invalidate();
         }
+        return result;
+    }
+    case NPPM_HIDEMENU: {
+        const LRESULT result = ::DefSubclassProc(window, message, wParam, lParam);
+        menuHidden_ = lParam == TRUE;
+        dropMenuBar();
+        invalidate();
         return result;
     }
     case WM_DPICHANGED: {

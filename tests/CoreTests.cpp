@@ -18,8 +18,13 @@ namespace nppthemes {
 namespace {
 
 const std::string& styleModel() {
-    static const std::string text =
-        readFile(std::filesystem::path(NPPTHEMES_FIXTURES) / "stylers.model.xml").value_or("");
+    static const std::string text = [] {
+        // The tests may run on another machine than the one they were built on.
+        wchar_t folder[1024]{};
+        const bool given = ::GetEnvironmentVariableW(L"NPPTHEMES_FIXTURES", folder, 1024) > 0;
+        const std::filesystem::path path = given ? folder : fromUtf8(NPPTHEMES_FIXTURES);
+        return readFile(path / "stylers.model.xml").value_or("");
+    }();
     return text;
 }
 

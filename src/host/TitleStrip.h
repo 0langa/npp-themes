@@ -61,6 +61,7 @@ class TitleStrip {
     [[nodiscard]] float scale() const;
     [[nodiscard]] int hitTest(POINT client) const;
     [[nodiscard]] int entryAt(Point point) const;
+    void dropMenuBar() const;
     void readMenu();
     void arrange();
     void paint(HDC dc);
@@ -80,7 +81,7 @@ class TitleStrip {
     HWND strip_{};
     HWND bands_{};
     HMENU menu_{};
-    bool menuWasShown_{};
+    bool menuHidden_{}; // by Notepad++'s own option. A button stands for the menu then.
     Palette palette_{};
     FrameOptions options_{};
     Canvas canvas_;

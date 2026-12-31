@@ -157,6 +157,7 @@ inline constexpr wchar_t refresh = L'\uE72C';
 inline constexpr wchar_t bullet = L'\uE915';
 inline constexpr wchar_t link = L'\uE8A7';
 inline constexpr wchar_t settings = L'\uE713';
+inline constexpr wchar_t menu = L'\uE700';
 } // namespace symbol
 
 } // namespace nppthemes

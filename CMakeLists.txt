@@ -10,6 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 # Notepad++ does not install the Visual C++ runtime, so the plugin brings its own.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin)
 
 FetchContent_Declare(
     npp_sdk
@@ -100,7 +101,6 @@ add_library(NppThemes SHARED
 )
 nppthemes_target(NppThemes)
 target_link_libraries(NppThemes PRIVATE NppThemesHost advapi32)
-set_target_properties(NppThemes PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin)
 
 add_executable(theme-tool tools/theme-tool.cpp)
 nppthemes_target(theme-tool)
@@ -129,5 +129,4 @@ if(BUILD_TESTING)
     nppthemes_target(HostDriver)
     target_include_directories(HostDriver PRIVATE tests)
     target_link_libraries(HostDriver PRIVATE NppThemesHost windowscodecs)
-    set_target_properties(HostDriver PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin)
 endif()

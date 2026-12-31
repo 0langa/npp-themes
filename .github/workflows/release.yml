@@ -10,14 +10,11 @@ permissions:
 
 jobs:
   build:
-    runs-on: ${{ matrix.system }}
+    runs-on: windows-2022
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: x64, system: windows-2022 }
-          - { arch: x86, system: windows-2022 }
-          - { arch: arm64, system: windows-11-arm }
+        arch: [x64, x86, arm64]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,6 +26,7 @@ jobs:
         run: cmake --build --preset ${{ matrix.arch }}-release --parallel
 
       - name: Test
+        if: matrix.arch != 'arm64' # CI has tested it on an ARM machine
         run: ctest --test-dir out/build/${{ matrix.arch }} -C Release --output-on-failure
 
       - name: Package

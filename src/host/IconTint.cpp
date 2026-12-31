@@ -275,7 +275,19 @@ void IconTint::paintTabs(HWND window) {
 void IconTint::strengthen(const RECT& area, const BackBuffer& picture) const {
     auto* pixels = const_cast<std::uint32_t*>(picture.pixels());
     const auto at = [&](LONG x, LONG y) -> std::uint32_t& { return pixels[y * picture.width() + x]; };
-    const Color background = colorOf(at(area.right - 1, area.bottom - 1));
+    // The most frequent color is the tab's own.
+    std::unordered_map<std::uint32_t, int> counts;
+    for (LONG y = area.top; y < area.bottom; ++y) {
+        for (LONG x = area.left; x < area.right; ++x) {
+            ++counts[at(x, y) & 0xFFFFFF];
+        }
+    }
+    const auto most = std::max_element(counts.begin(), counts.end(),
+                                       [](const auto& a, const auto& b) { return a.second < b.second; });
+    if (most == counts.end()) {
+        return;
+    }
+    const Color background = colorOf(most->first);
     const auto stronger = [](int value, int base) {
         constexpr int faint = 70;
         constexpr double factor = 2.6;
