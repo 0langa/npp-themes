@@ -523,7 +523,6 @@ void Pages::colorGroup(Ui& ui, ColorGroup group, std::wstring_view title) {
         return;
     }
     ui.title(title);
-    const Theme* theme = controller_.active();
     const int columns = ui.column().w > 760 ? 3 : 2;
     const float width = (ui.column().w - 8 * static_cast<float>(columns - 1)) / static_cast<float>(columns);
     const auto offered = suggestions();
@@ -537,6 +536,7 @@ void Pages::colorGroup(Ui& ui, ColorGroup group, std::wstring_view title) {
         const auto& entry = info(slot);
         const Rect cell{row.x + static_cast<float>(column) * (width + 8), row.y, width, row.h};
         const std::string key = "color." + std::string(entry.id);
+        const Theme* theme = controller_.active(); // the first change may have replaced it
         const bool own = theme != nullptr && theme->origin == Theme::Origin::User && (*theme)[slot].has_value() &&
                          slot != Slot::Background && slot != Slot::Foreground;
         Ui::Contact reset{};

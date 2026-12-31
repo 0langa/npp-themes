@@ -1,6 +1,8 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
+#include <random>
 #include <set>
 
 #include "Check.h"
@@ -154,6 +156,51 @@ TEST(the_keyboard_reaches_everything) {
     stage.window.ui().focus(stage.find(L"With Windows")->id);
     stage.press(VK_SPACE);
     CHECK(stage.controller.settings().automation.mode == Automation::Mode::FollowWindows);
+}
+
+TEST(random_use_does_no_harm) {
+    Stage stage;
+    std::mt19937 random(20261231); // the same course every time
+    const auto pick = [&random](int below) { return static_cast<int>(random() % static_cast<unsigned>(below)); };
+    wchar_t rounds[16]{};
+    const int count = ::GetEnvironmentVariableW(L"NPPTHEMES_ROUNDS", rounds, 16) > 0 ? ::_wtoi(rounds) : 200;
+    constexpr std::array keys{VK_TAB,   VK_RETURN, VK_SPACE, VK_ESCAPE, VK_LEFT,
+                              VK_RIGHT, VK_UP,     VK_DOWN,  VK_NEXT,   VK_HOME};
+    for (int i = 0; i < count; ++i) {
+        const auto& widgets = stage.window.ui().widgets();
+        Point at{static_cast<float>(pick(1080)), static_cast<float>(pick(760))};
+        if (!widgets.empty() && pick(3) > 0) {
+            at = widgets[static_cast<std::size_t>(pick(static_cast<int>(widgets.size())))].area.center();
+        }
+        switch (pick(6)) {
+        case 0:
+            stage.frame({.wheel = static_cast<float>(pick(9) - 4), .key = keys[static_cast<std::size_t>(pick(10))]});
+            break;
+        case 1: { // drag
+            const Point to{at.x + static_cast<float>(pick(200) - 100), at.y + static_cast<float>(pick(200) - 100)};
+            stage.frame({.mouse = at, .pressed = true, .down = true});
+            stage.frame({.mouse = to, .down = true});
+            stage.frame({.mouse = to, .released = true});
+            break;
+        }
+        case 2:
+            if (stage.window.ui().textEdit()) {
+                stage.window.ui().textChanged(pick(2) == 0 ? L"#12ab34" : L"Something else", pick(3) > 0);
+            }
+            stage.frame({.mouse = at, .letter = static_cast<wchar_t>(L'a' + pick(26))});
+            break;
+        default:
+            stage.frame({.mouse = at, .pressed = true, .down = true});
+            stage.frame({.mouse = at, .released = true});
+            break;
+        }
+        (void)stage.window.pages().takeRequest();
+        (void)stage.controller.tick(stage.seconds, false);
+    }
+    stage.controller.flush();
+    const Settings settings = stage.controller.settings();
+    CHECK(settings.theme.empty() || stage.controller.active() != nullptr);
+    CHECK(parseSettings(serializeSettings(settings)) == settings);
 }
 
 TEST(search_finds_options_colors_and_themes) {
