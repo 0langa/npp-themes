@@ -1,10 +1,10 @@
 <img src="docs/images/logo.png" alt="Logo: a window with lines of code, half dark and half light" width="96" align="right">
 
-# NppThemes
+# Dark Mode & Custom Themes
 
 [![CI](https://github.com/0langa/npp-themes/actions/workflows/ci.yml/badge.svg)](https://github.com/0langa/npp-themes/actions/workflows/ci.yml)
 
-Themes for the whole [Notepad++](https://notepad-plus-plus.org) window: text, menus, tabs, toolbar, title bar, scroll bars and dialogs. Dark and light, live, without a restart.
+A [Notepad++](https://notepad-plus-plus.org) plugin that brings dark mode and custom themes to the whole window: text, menus, tabs, toolbar, title bar, scroll bars and dialogs. Dark and light, live, without a restart.
 
 ![Notepad++ with the theme Modern Dark, title and menu in one row](docs/images/modern-dark.png)
 
@@ -31,7 +31,7 @@ You need Windows 10 or 11 and Notepad++ 8.6 or newer, 64-bit, 32-bit or ARM64.
 
 1. Download the archive for your Notepad++ from [Releases](https://github.com/0langa/npp-themes/releases). *? > About Notepad++* says whether it is 64-bit, 32-bit or ARM64.
 2. In Notepad++, choose *Settings > Import > Import plugin(s)…* and pick `NppThemes.dll` from the archive, or put it into a folder `NppThemes` inside Notepad++'s `plugins` folder.
-3. Start Notepad++ again. The theme window opens by itself the first time. Later you find it under *Plugins > NppThemes* and in the toolbar.
+3. Start Notepad++ again. The theme window opens by itself the first time. Later you find it under *Plugins > Dark Mode & Custom Themes* and in the toolbar.
 
 Before you remove the plugin, open *Backup and about* in its window and choose *Undo all*.
 

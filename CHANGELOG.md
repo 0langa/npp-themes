@@ -4,6 +4,8 @@
 
 A new start. The plugin now colors the whole Notepad++ window, without a modified Notepad++ and without a restart.
 
+It also has a new name, Dark Mode & Custom Themes. The file, its folder and the repository keep the old one, NppThemes.
+
 - 46 themes for text, menus, tabs, toolbar, title bar, scroll bars and dialogs, 15 of them light
 - The themes installed with Notepad++ work for the whole window
 - Imports Visual Studio Code and Notepad++ themes

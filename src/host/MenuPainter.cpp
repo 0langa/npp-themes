@@ -25,20 +25,6 @@ const TextLook defaultText{.size = 13.0f, .weight = Weight::Semibold};
     return static_cast<float>(::GetDpiForWindow(window)) / 96.0f;
 }
 
-/// "&File" is shown as "File", "&&" as "&".
-[[nodiscard]] std::wstring withoutAccessKey(const std::wstring& text) {
-    std::wstring result;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == L'&' && i + 1 < text.size()) {
-            ++i;
-        }
-        if (i < text.size()) {
-            result += text[i];
-        }
-    }
-    return result;
-}
-
 [[nodiscard]] wchar_t accessKey(const std::wstring& text) {
     for (std::size_t i = 0; i + 1 < text.size(); ++i) {
         if (text[i] == L'&') {
@@ -108,6 +94,17 @@ void drawBitmap(HDC dc, HBITMAP picture, const RECT& area) {
 }
 
 } // namespace
+
+std::wstring withoutAccessKey(std::wstring_view text) {
+    std::wstring result;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == L'&' && i + 1 < text.size()) {
+            ++i;
+        }
+        result += text[i];
+    }
+    return result;
+}
 
 void MenuPainter::setPalette(const Palette* palette) {
     palette_ = palette;

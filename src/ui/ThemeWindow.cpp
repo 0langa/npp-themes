@@ -16,6 +16,7 @@
 #include <wrl/client.h>
 
 #include "core/Files.h"
+#include "core/Name.h"
 #include "ui/Logo.h"
 
 namespace nppthemes {
@@ -139,7 +140,7 @@ void ThemeWindow::create(HWND owner) {
         std::clamp<int>((around.left + around.right - width) / 2, monitor.rcWork.left, monitor.rcWork.right - width);
     const int y =
         std::clamp<int>((around.top + around.bottom - height) / 2, monitor.rcWork.top, monitor.rcWork.bottom - height);
-    ::CreateWindowExW(WS_EX_ACCEPTFILES, windowClass, L"NppThemes",
+    ::CreateWindowExW(WS_EX_ACCEPTFILES, windowClass, NPP_THEMES_NAME,
                       WS_OVERLAPPEDWINDOW & ~static_cast<DWORD>(WS_MINIMIZEBOX) | WS_CLIPCHILDREN, x, y, width, height,
                       owner, nullptr, module_, this);
     if (window_ == nullptr) {
@@ -316,9 +317,9 @@ void ThemeWindow::present(HDC dc) {
 void ThemeWindow::carryOut(const Request& request) {
     switch (request.kind) {
     case Request::Kind::ImportTheme: {
-        const auto file = askForFile(
-            window_, false, {},
-            {{L"Themes (Visual Studio Code, Notepad++, NppThemes)", L"*.json;*.jsonc;*.xml"}, {L"All files", L"*.*"}});
+        const auto file = askForFile(window_, false, {},
+                                     {{L"Themes (Visual Studio Code, Notepad++, this plugin)", L"*.json;*.jsonc;*.xml"},
+                                      {L"All files", L"*.*"}});
         if (!file.empty()) {
             controller_.importFile(file);
         }
@@ -330,7 +331,7 @@ void ThemeWindow::carryOut(const Request& request) {
             break;
         }
         const auto file =
-            askForFile(window_, true, fromUtf8(makeThemeId(theme->name)) + L".json", {{L"NppThemes theme", L"*.json"}});
+            askForFile(window_, true, fromUtf8(makeThemeId(theme->name)) + L".json", {{L"Theme", L"*.json"}});
         if (!file.empty()) {
             (void)controller_.exportTheme(request.theme, file);
         }
@@ -344,7 +345,7 @@ void ThemeWindow::carryOut(const Request& request) {
         break;
     }
     case Request::Kind::ExportSettings: {
-        const auto file = askForFile(window_, true, L"NppThemes settings.json", {{L"Settings", L"*.json"}});
+        const auto file = askForFile(window_, true, NPP_THEMES_NAME L" settings.json", {{L"Settings", L"*.json"}});
         if (!file.empty()) {
             (void)controller_.exportSettings(file);
         }

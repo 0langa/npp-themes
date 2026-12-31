@@ -61,8 +61,10 @@
 #include "Scintilla.h"
 #include "core/Controls.h"
 #include "core/Files.h"
+#include "core/Name.h"
 #include "host/Host.h"
 #include "host/HostDialogs.h"
+#include "host/MenuPainter.h"
 #include "host/NativeOptions.h"
 #include "ui/Canvas.h"
 
@@ -248,7 +250,7 @@ LONG CALLBACK onException(EXCEPTION_POINTERS* exception) {
         ::GetMenuStringW(menu, static_cast<UINT>(i), label, 256, MF_BYPOSITION);
         const std::wstring_view name(label);
         if (const HMENU sub = ::GetSubMenu(menu, i)) {
-            if (const UINT found = findCommand(sub, text, inside || name.starts_with(L"NppThemes"))) {
+            if (const UINT found = findCommand(sub, text, inside || withoutAccessKey(name) == NPP_THEMES_NAME)) {
                 return found;
             }
         } else if (inside && name.find(text) != std::wstring_view::npos) {

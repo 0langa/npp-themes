@@ -1,6 +1,6 @@
 # Third-party notices
 
-NppThemes itself is licensed under the GPL-3.0, see [LICENSE](LICENSE). It contains the following work of others.
+The plugin itself is licensed under the GPL-3.0, see [LICENSE](LICENSE). It contains the following work of others.
 
 ## Color themes
 

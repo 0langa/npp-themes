@@ -1,6 +1,6 @@
 # User guide
 
-Open the theme window with *Plugins > NppThemes > Themes and layout…* or the half-filled circle in the toolbar. Changes apply as you click. `Esc` closes the window, `Ctrl+F` searches all pages at once.
+Open the theme window with *Plugins > Dark Mode & Custom Themes > Themes and layout…* or the half-filled circle in the toolbar. Changes apply as you click. `Esc` closes the window, `Ctrl+F` searches all pages at once.
 
 ## Themes
 

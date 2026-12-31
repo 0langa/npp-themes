@@ -1,5 +1,5 @@
 name: Bug report
-description: Report reproducible NppThemes defect
+description: Report something that does not work
 title: '[Bug] '
 labels: [bug]
 body:
@@ -9,7 +9,8 @@ body:
   - type: input
     id: plugin-version
     attributes:
-      label: NppThemes version
+      label: Plugin version
+      placeholder: 1.0.0, see the page "Backup and about"
     validations:
       required: true
   - type: input

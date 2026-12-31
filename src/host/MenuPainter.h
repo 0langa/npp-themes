@@ -3,6 +3,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -14,6 +15,9 @@
 #include "ui/Canvas.h"
 
 namespace nppthemes {
+
+/// The text of a menu entry as people see it: "&File" is shown as "File", "&&" as "&".
+[[nodiscard]] std::wstring withoutAccessKey(std::wstring_view text);
 
 /// Draws popup menus in the theme's colors. A menu is taken over while it is open and given back unchanged when it
 /// closes, so Notepad++ and other plugins never notice.

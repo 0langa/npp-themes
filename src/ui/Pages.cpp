@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "core/Files.h"
+#include "core/Name.h"
 
 namespace nppthemes {
 namespace {
@@ -1175,8 +1176,8 @@ void Pages::backupPage(Ui& ui) {
     ui.section(L"Files");
     fileRows(ui);
     ui.title(L"About");
-    ui.logoRow(L"NppThemes " NPP_THEMES_VERSION, controller_.backend().versionText());
-    if (ui.buttonRow("about.site", L"NppThemes on GitHub",
+    ui.logoRow(NPP_THEMES_NAME L" " NPP_THEMES_VERSION, controller_.backend().versionText());
+    if (ui.buttonRow("about.site", L"Project page on GitHub",
                      L"User guide, new versions and source code: github.com/0langa/npp-themes", L"Open GitHub")) {
         request_ = Request{Request::Kind::OpenLink, {}, L"https://github.com/0langa/npp-themes"};
     }

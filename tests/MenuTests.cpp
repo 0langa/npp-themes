@@ -232,6 +232,13 @@ class MenuOwner {
 
 const std::wstring longer = L"An entry with much more text than any other in this menu";
 
+TEST(a_menu_shows_a_doubled_ampersand_once) {
+    CHECK(withoutAccessKey(L"&File") == L"File");
+    CHECK(withoutAccessKey(L"Find && &replace") == L"Find & replace");
+    CHECK(withoutAccessKey(L"Alone at the end &") == L"Alone at the end &");
+    CHECK(withoutAccessKey(L"").empty());
+}
+
 TEST(the_longest_entry_of_a_menu_is_not_cut_off) {
     onHiddenDesktop([] {
         MenuOwner owner;

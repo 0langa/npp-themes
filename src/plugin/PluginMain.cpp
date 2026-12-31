@@ -18,7 +18,7 @@ extern "C" __declspec(dllexport) void setInfo(NppData data) {
 }
 
 extern "C" __declspec(dllexport) const wchar_t* getName() {
-    return L"NppThemes";
+    return L"Dark Mode && Custom Themes"; // for a menu, where a single & marks the access key
 }
 
 extern "C" __declspec(dllexport) FuncItem* getFuncsArray(int* count) {

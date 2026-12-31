@@ -25,7 +25,7 @@ BEGIN
             VALUE "InternalName", "NppThemes"
             VALUE "LegalCopyright", "0langa, GPL-3.0"
             VALUE "OriginalFilename", "NppThemes.dll"
-            VALUE "ProductName", "NppThemes"
+            VALUE "ProductName", "Dark Mode & Custom Themes"
             VALUE "ProductVersion", "@PROJECT_VERSION@.0"
         END
     END
