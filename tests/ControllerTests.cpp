@@ -68,6 +68,23 @@ TEST(the_way_back_restores_the_first_look) {
     CHECK(desk.controller.settings().original.empty());
 }
 
+TEST(colors_chosen_in_the_editor_win) {
+    Desk desk;
+    desk.controller.use("nord");
+    desk.settle();
+    desk.controller.leave();
+    desk.settle();
+    CHECK(desk.controller.active() == nullptr);
+    CHECK(desk.editor.restored == 0); // the user has chosen them, so nothing is put back
+    const int applied = desk.editor.applied;
+    desk.controller.change([](Settings& s) { s.lineSpacing = 3; });
+    desk.settle();
+    CHECK(desk.editor.applied == applied);
+    desk.controller.use("nord");
+    desk.settle();
+    CHECK(desk.editor.captured == 2); // what the user chose is now the way back
+}
+
 TEST(editing_makes_an_own_copy) {
     Desk desk;
     desk.controller.use("nord");

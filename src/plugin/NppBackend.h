@@ -33,8 +33,9 @@ class NppBackend : public Backend {
     void warmUp();
     /// A document came to the front or changed its language.
     void documentChanged();
-    /// Notepad++ has redrawn itself.
-    void darkModeChanged();
+    /// Notepad++ has redrawn itself. Returns false when the user has chosen other colors in its Preferences meanwhile,
+    /// then the plugin has taken back its part of the look.
+    [[nodiscard]] bool darkModeChanged();
 
     [[nodiscard]] WindowStyle& windowStyle() {
         return windowStyle_;
@@ -80,6 +81,7 @@ class NppBackend : public Backend {
 
     Palette palette_{};
     bool active_{};
+    bool busy_{}; // the plugin is changing something itself
     bool frameOnly_{};
     bool complete_{};
     int lineSpacing_{};

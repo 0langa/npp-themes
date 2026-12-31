@@ -65,6 +65,8 @@ class Controller {
     void toggleFavorite(const std::string& id);
     /// Back to Notepad++'s own colors, and with `everything` its other options as well.
     void useOriginal(bool everything);
+    /// The user has given the editor other colors without the plugin. They win.
+    void leave();
 
     // ---- Editing
     /// Changes the active theme. A theme that is not the user's own is copied first. Changes with the same `key` in a

@@ -77,6 +77,7 @@ If Notepad++ should end unexpectedly right after two starts in a row, the plugin
 ## Good to know
 
 - Notepad++ runs in its dark mode while a theme is in use, for light themes too. Only there it lets its window be colored.
+- Choosing other colors under *Preferences > Dark Mode* turns the theme off. Your choice wins.
 - Changes in the Style Configurator go into `NppThemes.xml`. File extensions, your own keywords and the font survive a theme change, colors do not. Use the Colors page for those.
 - With a high contrast theme in Windows, the plugin leaves the window alone.
 - On Windows 10, the normal title bar can be dark or light but not colored. The merged one is colored everywhere.

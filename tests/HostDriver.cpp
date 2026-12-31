@@ -17,10 +17,13 @@
 //   screen <main|menu|themes|dialog> <file>    copies what is on the screen
 //   menubar                          writes the names in the menu bar to the log
 //   state                            writes colors, modes and window measures to the log
+//   strip                            writes what a screen reader finds in the merged title bar to the log
+//   striprun <name>                  presses one of these
 //   click <name>                     clicks a widget of the theme window with the mouse
 //   type <text>                      types into whatever has the focus, letters and digits only
 //   chord <letter>                   presses Ctrl and a letter
 //   documents                        writes the number of open documents to the log
+//   choose <number>                  selects a radio button of Notepad++'s Preferences, as the user would
 //   resources                        writes the number of Windows objects and the memory in use to the log
 //   contrast <on|off>                turns the high contrast of Windows on or off, on GitHub's machines only
 //   options                          changes every option there and back and logs what did not work
@@ -292,6 +295,47 @@ void pressWidget(HWND window, std::wstring name) {
     pressing = false;
 }
 
+/// Lists what the merged title bar offers to screen readers, or presses the entry of that name.
+void readStrip(HWND window, std::wstring name) {
+    using Microsoft::WRL::ComPtr;
+    std::string found;
+    if (SUCCEEDED(::CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+        {
+            ComPtr<IUIAutomation> automation;
+            ComPtr<IUIAutomationElement> root;
+            ComPtr<IUIAutomationCondition> condition;
+            ComPtr<IUIAutomationElementArray> all;
+            int count = 0;
+            if (SUCCEEDED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                             IID_PPV_ARGS(&automation))) &&
+                SUCCEEDED(automation->ElementFromHandle(window, &root)) &&
+                SUCCEEDED(automation->CreateTrueCondition(&condition)) &&
+                SUCCEEDED(root->FindAll(TreeScope_Children, condition.Get(), &all)) && all) {
+                all->get_Length(&count);
+            }
+            for (int i = 0; i < count; ++i) {
+                ComPtr<IUIAutomationElement> element;
+                BSTR text = nullptr;
+                all->GetElement(i, &element);
+                element->get_CurrentName(&text);
+                const std::wstring label(text != nullptr ? text : L"");
+                ::SysFreeString(text);
+                found += (found.empty() ? "" : ", ") + toUtf8(label);
+                ComPtr<IUIAutomationInvokePattern> invoke;
+                if (label == name &&
+                    SUCCEEDED(element->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&invoke)))) {
+                    invoke->Invoke();
+                }
+            }
+        }
+        ::CoUninitialize();
+    }
+    if (name.empty()) {
+        note("strip: " + found);
+    }
+    pressing = false;
+}
+
 /// Where a widget of the theme window is, in its client area.
 std::atomic<LPARAM> clickAt = 0;
 void clickWidget(HWND window, std::wstring name) {
@@ -455,6 +499,25 @@ void step(const std::string& line) {
     } else if (action == "press") {
         pressing = true;
         std::thread(pressWidget, findWindow(L"NppThemesWindow"), fromUtf8(rest())).detach();
+    } else if (action == "strip" || action == "striprun") {
+        HWND strip = nullptr;
+        ::EnumChildWindows(
+            window,
+            [](HWND child, LPARAM result) -> BOOL {
+                wchar_t name[64]{};
+                ::GetClassNameW(child, name, 64);
+                if (::wcscmp(name, L"NppThemesTitleStrip") == 0) {
+                    *reinterpret_cast<HWND*>(result) = child;
+                }
+                return TRUE;
+            },
+            reinterpret_cast<LPARAM>(&strip));
+        if (strip == nullptr) {
+            note("no window of the merged title bar");
+        } else {
+            pressing = true;
+            std::thread(readStrip, strip, action == "strip" ? std::wstring{} : fromUtf8(rest())).detach();
+        }
     } else if (action == "click") {
         pressing = true;
         std::thread(clickWidget, findWindow(L"NppThemesWindow"), fromUtf8(rest())).detach();
@@ -514,6 +577,11 @@ void step(const std::string& line) {
         contrast.dwFlags = rest() == "on" ? contrast.dwFlags | HCF_HIGHCONTRASTON
                                           : contrast.dwFlags & ~static_cast<DWORD>(HCF_HIGHCONTRASTON);
         ::SystemParametersInfoW(SPI_SETHIGHCONTRAST, sizeof(contrast), &contrast, SPIF_SENDCHANGE);
+    } else if (action == "choose") {
+        int control = 0;
+        words >> control;
+        HostDialogs dialogs(host);
+        dialogs.choose(control);
     } else if (action == "resources") {
         PROCESS_MEMORY_COUNTERS_EX memory{};
         memory.cb = sizeof(memory);

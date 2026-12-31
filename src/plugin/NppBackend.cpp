@@ -15,6 +15,21 @@
 namespace nppthemes {
 namespace {
 
+/// Marks a stretch of time in which changes come from the plugin and not from the user.
+class Busy {
+  public:
+    explicit Busy(bool& flag) : flag_(flag), before_(std::exchange(flag, true)) {}
+    ~Busy() {
+        flag_ = before_;
+    }
+    Busy(const Busy&) = delete;
+    Busy& operator=(const Busy&) = delete;
+
+  private:
+    bool& flag_;
+    bool before_;
+};
+
 constexpr wchar_t styleName[] = L"NppThemes";
 constexpr std::string_view optionPrefix = "option.";
 constexpr int toneCount = 8;
@@ -174,6 +189,7 @@ std::string NppBackend::writeStyleFile(const Look& look) {
 }
 
 std::string NppBackend::apply(const Look& look) {
+    const Busy busy(busy_);
     palette_ = *look.palette;
     lineSpacing_ = look.lineSpacing;
     adaptOwnLanguages_ = look.adaptOwnLanguages;
@@ -193,6 +209,7 @@ std::string NppBackend::apply(const Look& look) {
         spaceLines();
         return {};
     }
+    ownColors_ = colors;
     if (host_.colors() != colors || !host_.darkMode()) {
         if (!dialogs_.setColors(colors)) {
             problem = "Notepad++ did not take over all window colors.";
@@ -285,12 +302,24 @@ void NppBackend::adaptOwnLanguage(HWND editor) const {
     }
 }
 
-void NppBackend::darkModeChanged() {
-    windowStyle_.refresh();
-    if (active_) {
-        spaceLines();
-        documentChanged();
+bool NppBackend::darkModeChanged() {
+    if (!active_) {
+        return true;
     }
+    if (!busy_ && (!host_.darkMode() || host_.colors() != hostColors(palette_))) {
+        active_ = false;
+        complete_ = false;
+        styles_.clear();
+        toolbar_.reset();
+        lineSpacing_ = 0;
+        spaceLines();
+        windowStyle_.reset();
+        return false;
+    }
+    windowStyle_.refresh();
+    spaceLines();
+    documentChanged();
+    return true;
 }
 
 // ---- Going back ----------------------------------------------------------------------------------------------------
@@ -307,6 +336,7 @@ std::filesystem::path NppBackend::styleFileNamed(const std::wstring& name) const
 }
 
 Backend::Values NppBackend::captureColors() {
+    const Busy busy(busy_);
     Values values;
     const auto note = [&values](const std::string& key, std::optional<std::wstring> text) {
         if (text) {
@@ -323,7 +353,10 @@ Backend::Values NppBackend::captureColors() {
         note("light.styles", styles);
         dialogs_.choose(controls::darkModeOn); // the light settings stay as they are from here on
     }
-    note("dark.styles", dialogs_.selectedTheme());
+    // Whatever is left of an earlier theme of the plugin is not part of the way back.
+    if (const auto dark = dialogs_.selectedTheme(); dark != styleName) {
+        note("dark.styles", dark);
+    }
     for (int tone = 0; tone < toneCount; ++tone) {
         if (dialogs_.checked(controls::darkModeFirstTone + tone).value_or(false)) {
             values["dark.tone"] = std::to_string(controls::darkModeFirstTone + tone);
@@ -333,7 +366,7 @@ Backend::Values NppBackend::captureColors() {
         values["dark.tone"] = std::to_string(controls::darkModeCustom);
     }
     dialogs_.choose(controls::darkModeCustom);
-    if (const auto colors = host_.colors()) {
+    if (const auto colors = host_.colors(); colors && colors != ownColors_) {
         values["dark.colors"] = writeColors(*colors);
     }
     for (int color = controls::toolbarColorDefault; color <= controls::toolbarColorCustom; ++color) {
@@ -358,6 +391,7 @@ Backend::Values NppBackend::captureOptions() {
 }
 
 std::string NppBackend::restore(const Values& original, bool everything) {
+    const Busy busy(busy_);
     const auto text = [&original](const std::string& key) {
         const auto found = original.find(key);
         return found == original.end() ? std::wstring{} : fromUtf8(found->second);
@@ -416,6 +450,7 @@ std::optional<int> NppBackend::option(const NativeOption& option) {
 }
 
 bool NppBackend::setOption(const NativeOption& option, int value) {
+    const Busy busy(busy_);
     warmUp();
     const bool done = natives_.setValue(option, value);
     if (option.group == NativeOption::Group::Window || option.group == NativeOption::Group::Margins) {
@@ -437,6 +472,7 @@ Backend::Values NppBackend::options() {
 }
 
 void NppBackend::setOptions(const Values& values) {
+    const Busy busy(busy_);
     warmUp();
     natives_.restore(values);
 }

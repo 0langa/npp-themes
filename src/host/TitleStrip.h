@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -9,6 +10,7 @@
 #include "core/FrameOptions.h"
 #include "core/Theme.h"
 #include "host/Host.h"
+#include "ui/Accessibility.h"
 #include "ui/Canvas.h"
 
 namespace nppthemes {
@@ -49,6 +51,9 @@ class TitleStrip {
         wchar_t symbol{};
         Rect area;
         bool hidden{}; // does not fit
+
+        /// The quick buttons are only symbols, this is what they do.
+        [[nodiscard]] std::wstring name() const;
     };
 
     static LRESULT CALLBACK stripProcedure(HWND, UINT, WPARAM, LPARAM);
@@ -75,6 +80,7 @@ class TitleStrip {
     void runEntry(int index, bool fromKeyboard);
     void showOverflow();
     [[nodiscard]] Rect buttonArea(int code) const;
+    [[nodiscard]] std::vector<WidgetInfo> describe() const;
     void invalidate() const;
 
     const Host& host_;
@@ -86,6 +92,7 @@ class TitleStrip {
     FrameOptions options_{};
     Canvas canvas_;
     BackBuffer buffer_;
+    std::unique_ptr<Accessibility> accessibility_;
     std::vector<Entry> entries_;
     Rect overflowArea_{};
     Rect titleArea_{};

@@ -1,6 +1,9 @@
 #include "host/Host.h"
 
+#include <string_view>
 #include <vector>
+
+#include <shellapi.h>
 
 namespace nppthemes {
 namespace {
@@ -37,6 +40,28 @@ std::filesystem::path Host::pluginSettingsFolder() const {
 }
 
 std::filesystem::path Host::settingsFolder() const {
+    // Unlike the folder for plugin settings, this one follows a cloud folder and the option -settingsDir.
+    if (auto path = folder(NPPM_GETNPPSETTINGSDIRPATH); !path.empty()) {
+        return path;
+    }
+    // Versions before 8.8.8 cannot be asked.
+    int count = 0;
+    if (wchar_t** arguments = ::CommandLineToArgvW(::GetCommandLineW(), &count); arguments != nullptr) {
+        constexpr std::wstring_view option = L"-settingsDir=";
+        std::filesystem::path given;
+        for (int i = 1; i < count; ++i) {
+            if (const std::wstring_view argument(arguments[i]); argument.starts_with(option)) {
+                given = argument.substr(option.size());
+            }
+        }
+        ::LocalFree(arguments);
+        if (!given.empty()) {
+            return given;
+        }
+    }
+    if (auto path = folder(NPPM_GETSETTINGSONCLOUDPATH); !path.empty()) {
+        return path;
+    }
     // "<settings>\plugins\config"
     return folder(NPPM_GETPLUGINSCONFIGDIR).parent_path().parent_path();
 }

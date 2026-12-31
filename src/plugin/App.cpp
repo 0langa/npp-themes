@@ -91,7 +91,9 @@ void App::onNotification(const SCNotification& notification) {
         break;
     case NPPN_DARKMODECHANGED:
         if (controller_) {
-            backend_.darkModeChanged();
+            if (!backend_.darkModeChanged()) {
+                controller_->leave();
+            }
             if (window_) {
                 window_->refresh();
             }

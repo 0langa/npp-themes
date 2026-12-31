@@ -295,6 +295,17 @@ void Controller::useOriginal(bool everything) {
     refreshPalette();
 }
 
+void Controller::leave() {
+    applyPending_ = false;
+    beforeTuning_.reset();
+    tuning_ = {};
+    undo_.clear();
+    redo_.clear();
+    settings_.theme.clear();
+    saveSettings();
+    refreshPalette();
+}
+
 // ---- Editing -------------------------------------------------------------------------------------------------------
 
 void Controller::replaceActive(const Theme& theme) {

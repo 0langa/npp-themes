@@ -5,7 +5,9 @@
 #include <iterator>
 
 #include <commctrl.h>
+#include <ole2.h>
 #include <shellapi.h>
+#include <uiautomation.h>
 #include <windowsx.h>
 
 namespace nppthemes {
@@ -18,6 +20,8 @@ constexpr float windowButtonWidth = 46.0f;
 constexpr float iconWidth = 38.0f;
 constexpr float entryPadding = 9.0f;
 constexpr int overflowEntry = 1000;
+constexpr WidgetId firstButtonId = 2000;    // for screen readers, after the entries of the menu
+constexpr UINT performMessage = WM_APP + 1; // carries out what a screen reader asked for
 const TextLook entryLook{.size = 12.5f, .align = Align::Center};
 
 TitleStrip* openStrip = nullptr; // the strip whose menu is open, for the message filter
@@ -122,6 +126,7 @@ void TitleStrip::detach() {
         return;
     }
     const HWND window = host_.window();
+    accessibility_.reset();
     const HWND strip = std::exchange(strip_, nullptr);
     if (::IsWindow(bands_)) {
         ::RemoveWindowSubclass(bands_, bandProcedure, bandSubclassId);
@@ -430,6 +435,42 @@ void TitleStrip::paint(HDC dc) {
         ::DrawIconEx(target, x, (client.bottom - size) / 2, icon, size, size, 0, nullptr, DI_NORMAL);
     }
     ::BitBlt(dc, 0, 0, client.right, client.bottom, target, 0, 0, SRCCOPY);
+    if (accessibility_) {
+        accessibility_->update(describe(), keyboardMode_ ? static_cast<WidgetId>(hotEntry_ + 1) : 0, factor);
+    }
+}
+
+std::wstring TitleStrip::Entry::name() const {
+    return symbol == symbol::add           ? L"New document"
+           : symbol == symbol::chevronDown ? L"Open documents"
+           : symbol == symbol::cancel      ? L"Close document"
+                                           : label;
+}
+
+/// What the row shows, in words.
+std::vector<WidgetInfo> TitleStrip::describe() const {
+    std::vector<WidgetInfo> widgets;
+    const auto add = [&widgets](WidgetId id, std::wstring name, const Rect& area) {
+        WidgetInfo widget;
+        widget.id = id;
+        widget.role = WidgetRole::Button;
+        widget.name = std::move(name);
+        widget.area = area;
+        widgets.push_back(std::move(widget));
+    };
+    for (std::size_t i = 0; i < entries_.size(); ++i) {
+        const Entry& entry = entries_[i];
+        if (!entry.hidden) {
+            add(static_cast<WidgetId>(i + 1), entry.symbol != 0 ? entry.name() : entry.label + L" menu", entry.area);
+        }
+    }
+    if (overflowArea_.w > 0) {
+        add(overflowEntry + 1, menuHidden_ ? L"Menu" : L"More menus", overflowArea_);
+    }
+    add(firstButtonId + HTMINBUTTON, L"Minimize", buttonArea(HTMINBUTTON));
+    add(firstButtonId + HTMAXBUTTON, ::IsZoomed(host_.window()) ? L"Restore" : L"Maximize", buttonArea(HTMAXBUTTON));
+    add(firstButtonId + HTCLOSE, L"Close", buttonArea(HTCLOSE));
+    return widgets;
 }
 
 // ---- Menus ---------------------------------------------------------------------------------------------------------
@@ -519,9 +560,13 @@ void TitleStrip::openMenu(int index, bool fromKeyboard) {
         if (openEntry_ == overflowEntry) {
             overflow = ::CreatePopupMenu();
             for (const auto& entry : entries_) {
-                const HMENU sub = ::GetSubMenu(menu_, entry.position);
-                if (entry.hidden && sub != nullptr) {
-                    ::AppendMenuW(overflow, MF_POPUP, reinterpret_cast<UINT_PTR>(sub), entry.label.c_str());
+                if (!entry.hidden) {
+                    continue;
+                }
+                if (const HMENU sub = ::GetSubMenu(menu_, entry.position); sub != nullptr) {
+                    ::AppendMenuW(overflow, MF_POPUP, reinterpret_cast<UINT_PTR>(sub), entry.name().c_str());
+                } else {
+                    ::AppendMenuW(overflow, MF_STRING, entry.command, entry.name().c_str());
                 }
             }
             popup = overflow;
@@ -634,6 +679,24 @@ LRESULT TitleStrip::onStripMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         position.cy = static_cast<int>(std::lround(static_cast<float>(options_.rowHeight) * scale()));
         return 0;
     }
+    case WM_GETOBJECT:
+        if (static_cast<LONG>(lParam) == UiaRootObjectId) {
+            if (!accessibility_) {
+                accessibility_ = std::make_unique<Accessibility>(strip_, [this](const Ui::Action& action) {
+                    ::PostMessageW(strip_, performMessage, action.id, 0); // a menu would keep the caller waiting
+                });
+                accessibility_->update(describe(), 0, scale());
+            }
+            return accessibility_->answer(wParam, lParam);
+        }
+        break;
+    case performMessage:
+        if (wParam > firstButtonId) {
+            pressButton(static_cast<int>(wParam - firstButtonId));
+        } else if (wParam - 1 < entries_.size() || wParam - 1 == overflowEntry) {
+            runEntry(static_cast<int>(wParam - 1), true);
+        }
+        return 0;
     case WM_ERASEBKGND:
         return 1;
     case WM_PAINT: {
