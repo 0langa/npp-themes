@@ -1,0 +1,67 @@
+{
+  "name": "Catppuccin Frappé",
+  "author": "Catppuccin",
+  "license": "MIT",
+  "source": "https://github.com/catppuccin/catppuccin",
+  "type": "dark",
+  "colors": {
+    "background": "#303446",
+    "foreground": "#c6d0f5",
+    "accent": "#ca9ee6",
+    "window": "#292c3c",
+    "bar": "#232634",
+    "hover": "#414559",
+    "border": "#414559",
+    "mutedText": "#a5adce",
+    "disabledText": "#737994",
+    "link": "#8caaee",
+    "icons": "#ca9ee6",
+    "caret": "#f2d5cf",
+    "lineNumber": "#838ba7",
+    "foldLines": "#737994",
+    "indentGuide": "#51576d",
+    "whitespace": "#626880"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#949cbb",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#949cbb",
+      "style": "italic"
+    },
+    "docTag": {
+      "color": "#ca9ee6",
+      "style": "italic"
+    },
+    "string": "#a6d189",
+    "escape": "#f4b8e4",
+    "regex": "#f4b8e4",
+    "number": "#ef9f76",
+    "constant": "#ef9f76",
+    "keyword": "#ca9ee6",
+    "type": "#e5c890",
+    "function": "#8caaee",
+    "builtin": "#e78284",
+    "variable": "#c6d0f5",
+    "property": "#8caaee",
+    "operator": "#81c8be",
+    "preprocessor": "#f4b8e4",
+    "tag": "#8caaee",
+    "attribute": "#e5c890",
+    "heading": {
+      "color": "#e78284",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#8caaee",
+      "style": "underline"
+    },
+    "label": "#85c1dc",
+    "error": "#e78284",
+    "added": "#a6d189",
+    "removed": "#e78284",
+    "changed": "#ef9f76"
+  }
+}

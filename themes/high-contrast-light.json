@@ -1,0 +1,64 @@
+{
+  "name": "High Contrast Light",
+  "author": "0langa",
+  "license": "GPL-3.0",
+  "source": "https://github.com/0langa/npp-themes",
+  "type": "light",
+  "colors": {
+    "background": "#ffffff",
+    "foreground": "#000000",
+    "accent": "#0037a6",
+    "window": "#ffffff",
+    "bar": "#f0f0f0",
+    "hover": "#dbe6ff",
+    "border": "#5a5a5a",
+    "borderDisabled": "#9a9a9a",
+    "mutedText": "#202020",
+    "disabledText": "#5f5f5f",
+    "link": "#0037a6",
+    "windowBorder": "#0037a6",
+    "icons": "#000000",
+    "selection": "#b3d1ff",
+    "currentLine": "#f0f0f0",
+    "caret": "#000000",
+    "lineNumber": "#404040",
+    "indentGuide": "#b0b0b0",
+    "whitespace": "#8a8a8a"
+  },
+  "syntax": {
+    "comment": "#0b5d0b",
+    "docComment": "#0b5d0b",
+    "docTag": "#0a4a0a",
+    "string": "#8b1a00",
+    "escape": "#7a3b00",
+    "regex": "#7a3b00",
+    "number": "#0a5c5c",
+    "constant": "#0a5c5c",
+    "keyword": {
+      "color": "#0037a6",
+      "style": "bold"
+    },
+    "type": "#005a5a",
+    "function": "#5c3a00",
+    "builtin": "#6a0a8a",
+    "variable": "#000000",
+    "property": "#0a3f7a",
+    "operator": "#000000",
+    "preprocessor": "#6a0a8a",
+    "tag": "#0037a6",
+    "attribute": "#5c3a00",
+    "heading": {
+      "color": "#0037a6",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#0037a6",
+      "style": "underline"
+    },
+    "label": "#5c3a00",
+    "error": "#a30000",
+    "added": "#0b5d0b",
+    "removed": "#a30000",
+    "changed": "#7a3b00"
+  }
+}

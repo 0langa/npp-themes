@@ -1,0 +1,60 @@
+{
+  "name": "Tokyo Night Light",
+  "author": "Enkia",
+  "license": "MIT",
+  "source": "https://github.com/tokyo-night/tokyo-night-vscode-theme",
+  "type": "light",
+  "colors": {
+    "background": "#e6e7ed",
+    "foreground": "#343b59",
+    "accent": "#2959aa",
+    "window": "#d6d8df",
+    "bar": "#cbccd4",
+    "border": "#b7b9c4",
+    "icons": "#2959aa",
+    "selection": "#c6cbdc",
+    "currentLine": "#dcdee6",
+    "caret": "#363c4d",
+    "lineNumber": "#9da0ab",
+    "indentGuide": "#d0d4e3"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#6c6e75",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#6c6e75",
+      "style": "italic"
+    },
+    "docTag": "#65359d",
+    "string": "#385f0d",
+    "escape": "#363c4d",
+    "regex": "#3e6968",
+    "number": "#965027",
+    "constant": "#965027",
+    "keyword": "#65359d",
+    "type": "#0f4b6e",
+    "function": "#2959aa",
+    "builtin": "#006c86",
+    "variable": "#343b58",
+    "property": "#006c86",
+    "operator": "#006c86",
+    "preprocessor": "#33635c",
+    "tag": "#8c4351",
+    "attribute": "#65359d",
+    "heading": {
+      "color": "#2959aa",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#33635c",
+      "style": "underline"
+    },
+    "label": "#8f5e15",
+    "error": "#942f2f",
+    "added": "#328e9b",
+    "removed": "#8c4351",
+    "changed": "#2959aa"
+  }
+}

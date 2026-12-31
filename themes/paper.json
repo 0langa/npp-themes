@@ -1,0 +1,60 @@
+{
+  "name": "Paper",
+  "author": "0langa",
+  "license": "GPL-3.0",
+  "source": "https://github.com/0langa/npp-themes",
+  "type": "light",
+  "colors": {
+    "background": "#faf7f0",
+    "foreground": "#3a3630",
+    "accent": "#a0522d",
+    "window": "#f0ebe0",
+    "bar": "#e4ddcf",
+    "border": "#cfc6b4",
+    "link": "#2f6690",
+    "icons": "#8a5a3c",
+    "selection": "#ead9c2",
+    "currentLine": "#f3eee2",
+    "lineNumber": "#a59c8b",
+    "indentGuide": "#e4dccb"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#8a8172",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#8a8172",
+      "style": "italic"
+    },
+    "docTag": "#7a6f5d",
+    "string": "#55742c",
+    "escape": "#a65a12",
+    "regex": "#a65a12",
+    "number": "#a04f1d",
+    "constant": "#a04f1d",
+    "keyword": "#8c2f39",
+    "type": "#2f6f6a",
+    "function": "#7a5c00",
+    "builtin": "#6b4a8c",
+    "variable": "#3a3630",
+    "property": "#2f6690",
+    "operator": "#5e564a",
+    "preprocessor": "#6b4a8c",
+    "tag": "#8c2f39",
+    "attribute": "#7a5c00",
+    "heading": {
+      "color": "#a0522d",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#2f6690",
+      "style": "underline"
+    },
+    "label": "#7a5c00",
+    "error": "#b3261e",
+    "added": "#55742c",
+    "removed": "#b3261e",
+    "changed": "#a65a12"
+  }
+}

@@ -1,0 +1,258 @@
+#include "core/Settings.h"
+
+#include <algorithm>
+#include <array>
+#include <optional>
+#include <stdexcept>
+#include <utility>
+
+#include <nlohmann/json.hpp>
+
+namespace nppthemes {
+namespace {
+
+using Json = nlohmann::ordered_json;
+
+template <typename Enum> using Names = std::initializer_list<std::pair<Enum, std::string_view>>;
+
+const Names<Automation::Mode> modeNames{
+    {Automation::Mode::Off, "off"}, {Automation::Mode::FollowWindows, "windows"}, {Automation::Mode::ByTime, "time"}};
+const Names<AccentChoice::Source> accentNames{{AccentChoice::Source::Theme, "theme"},
+                                              {AccentChoice::Source::Windows, "windows"},
+                                              {AccentChoice::Source::Own, "own"}};
+const Names<ToolbarIcons> iconNames{
+    {ToolbarIcons::NotepadPlusPlus, "notepad++"}, {ToolbarIcons::Accents, "accents"}, {ToolbarIcons::Whole, "whole"}};
+const Names<FrameOptions::TitleBar> titleBarNames{{FrameOptions::TitleBar::Windows, "windows"},
+                                                  {FrameOptions::TitleBar::Colored, "colored"},
+                                                  {FrameOptions::TitleBar::Merged, "merged"}};
+const Names<FrameOptions::Border> borderNames{{FrameOptions::Border::Theme, "theme"},
+                                              {FrameOptions::Border::Accent, "accent"},
+                                              {FrameOptions::Border::Windows, "windows"}};
+const Names<FrameOptions::Corners> cornerNames{{FrameOptions::Corners::Windows, "windows"},
+                                               {FrameOptions::Corners::Square, "square"},
+                                               {FrameOptions::Corners::Round, "round"},
+                                               {FrameOptions::Corners::SlightlyRound, "slightlyRound"}};
+const Names<FrameOptions::TitleText> titleTextNames{{FrameOptions::TitleText::FileAndFolder, "fileAndFolder"},
+                                                    {FrameOptions::TitleText::File, "file"},
+                                                    {FrameOptions::TitleText::FullPath, "path"},
+                                                    {FrameOptions::TitleText::Nothing, "nothing"}};
+const Names<TextOptions::Choice> choiceNames{
+    {TextOptions::Choice::FromTheme, "theme"}, {TextOptions::Choice::On, "on"}, {TextOptions::Choice::Off, "off"}};
+
+template <typename Enum> [[nodiscard]] std::string nameOf(const Names<Enum>& names, Enum value) {
+    for (const auto& [candidate, name] : names) {
+        if (candidate == value) {
+            return std::string(name);
+        }
+    }
+    return {};
+}
+
+/// Reads members of an object without ever failing.
+class Reader {
+  public:
+    explicit Reader(const Json& object) : object_(object) {}
+
+    void read(const char* key, bool& target) const {
+        if (const auto* value = find(key); value != nullptr && value->is_boolean()) {
+            target = value->get<bool>();
+        }
+    }
+    void read(const char* key, int& target, int minimum, int maximum) const {
+        if (const auto* value = find(key); value != nullptr && value->is_number_integer()) {
+            target = static_cast<int>(std::clamp<std::int64_t>(value->get<std::int64_t>(), minimum, maximum));
+        }
+    }
+    void read(const char* key, std::string& target) const {
+        if (const auto* value = find(key); value != nullptr && value->is_string()) {
+            target = value->get<std::string>();
+        }
+    }
+    void read(const char* key, Color& target) const {
+        std::string text;
+        read(key, text);
+        target = parseColor(text).value_or(target);
+    }
+    template <typename Enum> void read(const char* key, const Names<Enum>& names, Enum& target) const {
+        std::string text;
+        read(key, text);
+        for (const auto& [candidate, name] : names) {
+            if (name == text) {
+                target = candidate;
+            }
+        }
+    }
+    /// "07:30"
+    void readTime(const char* key, int& target) const {
+        std::string text;
+        read(key, text);
+        if (text.size() == 5 && text[2] == ':' &&
+            std::all_of(text.begin(), text.end(), [](char c) { return c == ':' || (c >= '0' && c <= '9'); })) {
+            const int minutes = (text[0] - '0') * 600 + (text[1] - '0') * 60 + (text[3] - '0') * 10 + (text[4] - '0');
+            target = std::clamp(minutes, 0, 24 * 60 - 1);
+        }
+    }
+    void read(const char* key, std::vector<std::string>& target) const {
+        const auto* value = find(key);
+        if (value == nullptr || !value->is_array()) {
+            return;
+        }
+        target.clear();
+        for (const auto& entry : *value) {
+            if (entry.is_string()) {
+                target.push_back(entry.get<std::string>());
+            }
+        }
+    }
+    void read(const char* key, std::map<std::string, std::string>& target) const {
+        const auto* value = find(key);
+        if (value == nullptr || !value->is_object()) {
+            return;
+        }
+        target.clear();
+        for (const auto& [name, entry] : value->items()) {
+            if (entry.is_string()) {
+                target.emplace(name, entry.get<std::string>());
+            }
+        }
+    }
+    [[nodiscard]] const Json& child(const char* key) const {
+        static const Json empty = Json::object();
+        const auto* value = find(key);
+        return value != nullptr && value->is_object() ? *value : empty;
+    }
+    [[nodiscard]] const Json* find(const char* key) const {
+        const auto found = object_.find(key);
+        return found == object_.end() ? nullptr : &*found;
+    }
+
+  private:
+    const Json& object_;
+};
+
+void readFrame(const Json& object, FrameOptions& frame) {
+    const Reader reader(object);
+    reader.read("titleBar", titleBarNames, frame.titleBar);
+    reader.read("border", borderNames, frame.border);
+    reader.read("corners", cornerNames, frame.corners);
+    reader.read("opacity", frame.opacity, 40, 100);
+    reader.read("menus", frame.menus);
+    reader.read("rowHeight", frame.rowHeight, 28, 56);
+    reader.read("icon", frame.icon);
+    reader.read("titleText", titleTextNames, frame.titleText);
+}
+
+[[nodiscard]] Json writeFrame(const FrameOptions& frame) {
+    return {{"titleBar", nameOf(titleBarNames, frame.titleBar)},
+            {"border", nameOf(borderNames, frame.border)},
+            {"corners", nameOf(cornerNames, frame.corners)},
+            {"opacity", frame.opacity},
+            {"menus", frame.menus},
+            {"rowHeight", frame.rowHeight},
+            {"icon", frame.icon},
+            {"titleText", nameOf(titleTextNames, frame.titleText)}};
+}
+
+[[nodiscard]] std::string timeText(int minutes) {
+    std::string text = "00:00";
+    text[0] = static_cast<char>('0' + minutes / 600);
+    text[1] = static_cast<char>('0' + minutes / 60 % 10);
+    text[3] = static_cast<char>('0' + minutes % 60 / 10);
+    text[4] = static_cast<char>('0' + minutes % 10);
+    return text;
+}
+
+} // namespace
+
+bool Automation::wantsDark(bool windowsIsDark, int minutes) const {
+    if (mode == Mode::FollowWindows) {
+        return windowsIsDark;
+    }
+    if (dayStart <= nightStart) {
+        return minutes < dayStart || minutes >= nightStart;
+    }
+    return minutes >= nightStart && minutes < dayStart;
+}
+
+Settings parseSettings(std::string_view text) {
+    const Json document = Json::parse(text, nullptr, false, true);
+    if (document.is_discarded() || !document.is_object()) {
+        throw std::invalid_argument("The settings are not valid JSON.");
+    }
+    Settings settings;
+    const Reader reader(document);
+    reader.read("theme", settings.theme);
+    reader.read("toolbarIcons", iconNames, settings.toolbarIcons);
+    reader.read("lineSpacing", settings.lineSpacing, 0, 30);
+    reader.read("adaptOwnLanguages", settings.adaptOwnLanguages);
+    reader.read("favorites", settings.favorites);
+    reader.read("original", settings.original);
+    reader.read("welcomed", settings.welcomed);
+    readFrame(reader.child("window"), settings.frame);
+
+    const Reader automation(reader.child("automation"));
+    automation.read("mode", modeNames, settings.automation.mode);
+    automation.read("light", settings.automation.lightTheme);
+    automation.read("dark", settings.automation.darkTheme);
+    automation.readTime("dayStart", settings.automation.dayStart);
+    automation.readTime("nightStart", settings.automation.nightStart);
+
+    const Reader accent(reader.child("accent"));
+    accent.read("source", accentNames, settings.accent.source);
+    accent.read("color", settings.accent.own);
+
+    const Reader words(reader.child("text"));
+    words.read("font", settings.text.fontFamily);
+    words.read("size", settings.text.fontSize, 0, 72);
+    words.read("boldKeywords", choiceNames, settings.text.boldKeywords);
+    words.read("italicComments", choiceNames, settings.text.italicComments);
+
+    if (const auto* layouts = reader.find("layouts"); layouts != nullptr && layouts->is_array()) {
+        for (const auto& entry : *layouts) {
+            if (!entry.is_object()) {
+                continue;
+            }
+            Layout layout;
+            const Reader item(entry);
+            item.read("name", layout.name);
+            item.read("options", layout.options);
+            readFrame(item.child("window"), layout.frame);
+            if (!layout.name.empty()) {
+                settings.layouts.push_back(std::move(layout));
+            }
+        }
+    }
+    return settings;
+}
+
+std::string serializeSettings(const Settings& settings) {
+    Json document;
+    document["version"] = 1;
+    document["theme"] = settings.theme;
+    document["automation"] = {{"mode", nameOf(modeNames, settings.automation.mode)},
+                              {"light", settings.automation.lightTheme},
+                              {"dark", settings.automation.darkTheme},
+                              {"dayStart", timeText(settings.automation.dayStart)},
+                              {"nightStart", timeText(settings.automation.nightStart)}};
+    document["accent"] = {{"source", nameOf(accentNames, settings.accent.source)},
+                          {"color", toHex(settings.accent.own)}};
+    document["toolbarIcons"] = nameOf(iconNames, settings.toolbarIcons);
+    document["window"] = writeFrame(settings.frame);
+    document["text"] = {{"font", settings.text.fontFamily},
+                        {"size", settings.text.fontSize},
+                        {"boldKeywords", nameOf(choiceNames, settings.text.boldKeywords)},
+                        {"italicComments", nameOf(choiceNames, settings.text.italicComments)}};
+    document["lineSpacing"] = settings.lineSpacing;
+    document["adaptOwnLanguages"] = settings.adaptOwnLanguages;
+    document["favorites"] = settings.favorites;
+    Json layouts = Json::array();
+    for (const auto& layout : settings.layouts) {
+        layouts.push_back({{"name", layout.name}, {"window", writeFrame(layout.frame)}, {"options", layout.options}});
+    }
+    document["layouts"] = std::move(layouts);
+    document["original"] = settings.original;
+    document["welcomed"] = settings.welcomed;
+    return document.dump(2, ' ', false, Json::error_handler_t::replace) + "\n";
+}
+
+} // namespace nppthemes

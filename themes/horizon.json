@@ -1,0 +1,57 @@
+{
+  "name": "Horizon",
+  "author": "Jonathan Olaleye",
+  "license": "MIT",
+  "source": "https://github.com/jolaleye/horizon-theme-vscode",
+  "type": "dark",
+  "colors": {
+    "background": "#1c1e26",
+    "foreground": "#d5d8da",
+    "accent": "#e95378",
+    "window": "#16171d",
+    "bar": "#111217",
+    "border": "#2e303e",
+    "icons": "#fab795",
+    "selection": "#3a3040",
+    "currentLine": "#232530",
+    "caret": "#e95378",
+    "lineNumber": "#5b5e72",
+    "indentGuide": "#252732"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#6c6f93",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#6c6f93",
+      "style": "italic"
+    },
+    "docTag": "#a96ec9",
+    "string": "#fab795",
+    "escape": "#24a2ad",
+    "regex": "#db887a",
+    "number": "#f09483",
+    "constant": "#db887a",
+    "keyword": "#b877db",
+    "type": "#fac29a",
+    "function": "#25b0bc",
+    "builtin": "#25b0bc",
+    "variable": "#e95678",
+    "property": "#e95678",
+    "operator": "#bbbbbb",
+    "preprocessor": "#a96ec9",
+    "tag": "#e95678",
+    "attribute": "#f09483",
+    "heading": {
+      "color": "#e95678",
+      "style": "bold"
+    },
+    "link": "#e4a88a",
+    "label": "#fac29a",
+    "error": "#ec6a88",
+    "added": "#29d398",
+    "removed": "#e95678",
+    "changed": "#fab795"
+  }
+}

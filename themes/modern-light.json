@@ -1,0 +1,60 @@
+{
+  "name": "Modern Light",
+  "author": "0langa",
+  "license": "GPL-3.0",
+  "source": "https://github.com/0langa/npp-themes",
+  "type": "light",
+  "colors": {
+    "background": "#ffffff",
+    "foreground": "#262a31",
+    "accent": "#1f8a4c",
+    "window": "#f5f6f7",
+    "bar": "#e9ebee",
+    "border": "#d4d8dd",
+    "link": "#0b66c3",
+    "icons": "#1f8a4c",
+    "selection": "#cfe9d8",
+    "currentLine": "#f4f7f5",
+    "lineNumber": "#949ba6",
+    "indentGuide": "#e3e6ea"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#7a828e",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#7a828e",
+      "style": "italic"
+    },
+    "docTag": "#5c6675",
+    "string": "#3b7d23",
+    "escape": "#b1590f",
+    "regex": "#b1590f",
+    "number": "#b1540c",
+    "constant": "#b1540c",
+    "keyword": "#0b5fbd",
+    "type": "#0d7a72",
+    "function": "#8a6100",
+    "builtin": "#7a3fc0",
+    "variable": "#262a31",
+    "property": "#125ea8",
+    "operator": "#4e5765",
+    "preprocessor": "#7a3fc0",
+    "tag": "#0b5fbd",
+    "attribute": "#8a6100",
+    "heading": {
+      "color": "#1f8a4c",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#0b66c3",
+      "style": "underline"
+    },
+    "label": "#8a6100",
+    "error": "#c62828",
+    "added": "#1f8a4c",
+    "removed": "#c62828",
+    "changed": "#b1540c"
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "name": "Solarized Dark",
+  "author": "Ethan Schoonover",
+  "license": "MIT",
+  "source": "https://ethanschoonover.com/solarized/",
+  "type": "dark",
+  "colors": {
+    "background": "#002b36",
+    "foreground": "#9fb0b0",
+    "accent": "#268bd2",
+    "window": "#00242e",
+    "bar": "#001e26",
+    "icons": "#2aa198",
+    "selection": "#0d4555",
+    "currentLine": "#073642",
+    "caret": "#93a1a1",
+    "gutter": "#073642",
+    "lineNumber": "#586e75",
+    "indentGuide": "#0b4250"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#657b83",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#657b83",
+      "style": "italic"
+    },
+    "docTag": "#6c71c4",
+    "string": "#2aa198",
+    "escape": "#cb4b16",
+    "regex": "#dc322f",
+    "number": "#d33682",
+    "constant": "#b58900",
+    "keyword": "#859900",
+    "type": "#b58900",
+    "function": "#268bd2",
+    "builtin": "#cb4b16",
+    "variable": "#268bd2",
+    "property": "#268bd2",
+    "operator": "#859900",
+    "preprocessor": "#cb4b16",
+    "tag": "#268bd2",
+    "attribute": "#93a1a1",
+    "heading": {
+      "color": "#cb4b16",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#6c71c4",
+      "style": "underline"
+    },
+    "label": "#b58900",
+    "error": "#dc322f",
+    "added": "#859900",
+    "removed": "#dc322f",
+    "changed": "#b58900"
+  }
+}

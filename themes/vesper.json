@@ -1,0 +1,52 @@
+{
+  "name": "Vesper",
+  "author": "Rauno Freiberg",
+  "license": "MIT",
+  "source": "https://github.com/raunofreiberg/vesper",
+  "type": "dark",
+  "colors": {
+    "background": "#101010",
+    "foreground": "#e6e6e6",
+    "accent": "#ffc799",
+    "window": "#161616",
+    "bar": "#0b0b0b",
+    "border": "#2b2b2b",
+    "icons": "#ffc799",
+    "selection": "#3a3029",
+    "currentLine": "#1a1a1a",
+    "caret": "#ffc799",
+    "lineNumber": "#606060"
+  },
+  "syntax": {
+    "comment": "#7a7a7a",
+    "docComment": "#7a7a7a",
+    "docTag": "#a0a0a0",
+    "string": "#99ffe4",
+    "escape": "#a0a0a0",
+    "regex": "#a0a0a0",
+    "number": "#ffc799",
+    "keyword": "#a0a0a0",
+    "type": "#ffc799",
+    "function": "#ffc799",
+    "builtin": "#99ffe4",
+    "variable": "#e6e6e6",
+    "property": "#ffc799",
+    "operator": "#a0a0a0",
+    "preprocessor": "#a0a0a0",
+    "tag": "#ffc799",
+    "attribute": "#a0a0a0",
+    "heading": {
+      "color": "#ffc799",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#ffc799",
+      "style": "underline"
+    },
+    "label": "#ffc799",
+    "error": "#ff8080",
+    "added": "#99ffe4",
+    "removed": "#ff8080",
+    "changed": "#ffc799"
+  }
+}

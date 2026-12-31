@@ -1,0 +1,58 @@
+{
+  "name": "SynthWave '84",
+  "author": "Robb Owen",
+  "license": "MIT",
+  "source": "https://github.com/robb0wen/synthwave-vscode",
+  "type": "dark",
+  "colors": {
+    "background": "#262335",
+    "foreground": "#f4eee4",
+    "accent": "#ff7edb",
+    "window": "#241b2f",
+    "bar": "#1a1423",
+    "border": "#463465",
+    "windowText": "#e6dcef",
+    "icons": "#36f9f6",
+    "selection": "#463465",
+    "currentLine": "#34294f",
+    "caret": "#f97e72",
+    "lineNumber": "#6d6489",
+    "indentGuide": "#444251"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#848bbd",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#848bbd",
+      "style": "italic"
+    },
+    "docTag": "#fede5d",
+    "string": "#ff8b39",
+    "escape": "#36f9f6",
+    "regex": "#f97e72",
+    "number": "#f97e72",
+    "constant": "#f97e72",
+    "keyword": "#fede5d",
+    "type": "#36f9f6",
+    "function": "#36f9f6",
+    "builtin": "#f97e72",
+    "variable": "#ff7edb",
+    "property": "#72f1b8",
+    "operator": "#fede5d",
+    "preprocessor": "#fede5d",
+    "tag": "#72f1b8",
+    "attribute": "#fede5d",
+    "heading": {
+      "color": "#ff7edb",
+      "style": "bold"
+    },
+    "link": "#dd5500",
+    "label": "#fede5d",
+    "error": "#fe4450",
+    "added": "#63c89e",
+    "removed": "#fe4450",
+    "changed": "#ae8cc4"
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "name": "Midnight",
+  "author": "0langa",
+  "license": "GPL-3.0",
+  "source": "https://github.com/0langa/npp-themes",
+  "type": "dark",
+  "colors": {
+    "background": "#000000",
+    "foreground": "#d7dae0",
+    "accent": "#4da3ff",
+    "window": "#0c0d10",
+    "bar": "#050608",
+    "hover": "#1c1f26",
+    "border": "#282b33",
+    "link": "#4da3ff",
+    "icons": "#4da3ff",
+    "selection": "#16365c",
+    "currentLine": "#101217",
+    "lineNumber": "#5a606c",
+    "indentGuide": "#1e2128"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#6c7483",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#6c7483",
+      "style": "italic"
+    },
+    "docTag": "#93a0b5",
+    "string": "#8fd694",
+    "escape": "#ffb86b",
+    "regex": "#ffb86b",
+    "number": "#ffa65c",
+    "constant": "#ffa65c",
+    "keyword": "#6fb3ff",
+    "type": "#58d1c9",
+    "function": "#e8cc7a",
+    "builtin": "#c3a2ff",
+    "variable": "#d7dae0",
+    "property": "#94c8ff",
+    "operator": "#93a0b5",
+    "preprocessor": "#c3a2ff",
+    "tag": "#6fb3ff",
+    "attribute": "#e8cc7a",
+    "heading": {
+      "color": "#4da3ff",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#4da3ff",
+      "style": "underline"
+    },
+    "label": "#e8cc7a",
+    "error": "#ff6b6b",
+    "added": "#6fd38a",
+    "removed": "#ff6b6b",
+    "changed": "#ffa65c"
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "name": "Dracula",
+  "author": "Dracula Theme",
+  "license": "MIT",
+  "source": "https://draculatheme.com",
+  "type": "dark",
+  "colors": {
+    "background": "#282a36",
+    "foreground": "#f8f8f2",
+    "accent": "#bd93f9",
+    "window": "#21222c",
+    "bar": "#191a21",
+    "hover": "#343746",
+    "border": "#3d3f4e",
+    "disabledText": "#6272a4",
+    "link": "#8be9fd",
+    "icons": "#ff79c6",
+    "selection": "#44475a",
+    "currentLine": "#343746",
+    "caret": "#f8f8f2",
+    "lineNumber": "#6272a4",
+    "indentGuide": "#424450"
+  },
+  "syntax": {
+    "comment": "#7282b0",
+    "docComment": "#7282b0",
+    "docTag": "#ff79c6",
+    "string": "#f1fa8c",
+    "escape": "#ff79c6",
+    "regex": "#ff5555",
+    "number": "#bd93f9",
+    "constant": "#bd93f9",
+    "keyword": "#ff79c6",
+    "type": {
+      "color": "#8be9fd",
+      "style": "italic"
+    },
+    "function": "#50fa7b",
+    "builtin": "#8be9fd",
+    "variable": "#f8f8f2",
+    "property": "#8be9fd",
+    "operator": "#ff79c6",
+    "preprocessor": "#ff79c6",
+    "tag": "#ff79c6",
+    "attribute": "#50fa7b",
+    "heading": {
+      "color": "#bd93f9",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#8be9fd",
+      "style": "underline"
+    },
+    "label": "#ffb86c",
+    "error": "#ff5555",
+    "added": "#50fa7b",
+    "removed": "#ff5555",
+    "changed": "#ffb86c"
+  }
+}

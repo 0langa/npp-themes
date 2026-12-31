@@ -1,0 +1,58 @@
+{
+  "name": "Monokai",
+  "author": "Wimer Hazenberg",
+  "license": "MIT",
+  "source": "https://monokai.nl",
+  "type": "dark",
+  "colors": {
+    "background": "#272822",
+    "foreground": "#f8f8f2",
+    "accent": "#a6e22e",
+    "window": "#1e1f1c",
+    "bar": "#171814",
+    "border": "#414339",
+    "windowText": "#e6e6e0",
+    "icons": "#66d9ef",
+    "selection": "#49483e",
+    "currentLine": "#3e3d32",
+    "caret": "#f8f8f0",
+    "lineNumber": "#75715e",
+    "indentGuide": "#464741"
+  },
+  "syntax": {
+    "comment": "#88846f",
+    "docComment": "#88846f",
+    "docTag": {
+      "color": "#66d9ef",
+      "style": "italic"
+    },
+    "string": "#e6db74",
+    "escape": "#ae81ff",
+    "regex": "#e6db74",
+    "number": "#ae81ff",
+    "constant": "#ae81ff",
+    "keyword": "#f92672",
+    "type": {
+      "color": "#66d9ef",
+      "style": "italic"
+    },
+    "function": "#a6e22e",
+    "builtin": "#66d9ef",
+    "variable": "#f8f8f2",
+    "property": "#66d9ef",
+    "operator": "#f92672",
+    "preprocessor": "#f92672",
+    "tag": "#f92672",
+    "attribute": "#a6e22e",
+    "heading": {
+      "color": "#a6e22e",
+      "style": "bold"
+    },
+    "link": "#e6db74",
+    "label": "#fd971f",
+    "error": "#f92672",
+    "added": "#a6e22e",
+    "removed": "#f92672",
+    "changed": "#fd971f"
+  }
+}

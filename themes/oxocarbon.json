@@ -1,0 +1,57 @@
+{
+  "name": "Oxocarbon",
+  "author": "Nyoom Engineering",
+  "license": "MIT",
+  "source": "https://github.com/nyoom-engineering/oxocarbon.nvim",
+  "type": "dark",
+  "colors": {
+    "background": "#161616",
+    "foreground": "#f2f4f8",
+    "accent": "#78a9ff",
+    "window": "#1d1d1d",
+    "bar": "#0f0f0f",
+    "border": "#393939",
+    "icons": "#3ddbd9",
+    "selection": "#2f3f5c",
+    "currentLine": "#212121",
+    "caret": "#ffffff",
+    "lineNumber": "#6f6f6f",
+    "indentGuide": "#262626"
+  },
+  "syntax": {
+    "comment": "#7d7d7d",
+    "docComment": "#7d7d7d",
+    "docTag": {
+      "color": "#3ddbd9",
+      "style": "italic"
+    },
+    "string": "#be95ff",
+    "escape": "#82cfff",
+    "regex": "#be95ff",
+    "number": "#82cfff",
+    "constant": "#82cfff",
+    "keyword": "#78a9ff",
+    "type": "#3ddbd9",
+    "function": "#ff7eb6",
+    "builtin": "#ff7eb6",
+    "variable": "#dde1e6",
+    "property": "#08bdba",
+    "operator": "#3ddbd9",
+    "preprocessor": "#08bdba",
+    "tag": "#ff7eb6",
+    "attribute": "#33b1ff",
+    "heading": {
+      "color": "#33b1ff",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#ff7eb6",
+      "style": "underline"
+    },
+    "label": "#ee5396",
+    "error": "#ee5396",
+    "added": "#42be65",
+    "removed": "#ee5396",
+    "changed": "#be95ff"
+  }
+}

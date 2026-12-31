@@ -1,0 +1,55 @@
+{
+  "name": "Palenight",
+  "author": "Olaolu Olawuyi",
+  "license": "MIT",
+  "source": "https://github.com/whizkydee/vscode-palenight-theme",
+  "type": "dark",
+  "colors": {
+    "background": "#292d3e",
+    "foreground": "#bfc7d5",
+    "accent": "#c792ea",
+    "window": "#232635",
+    "bar": "#1d202d",
+    "border": "#3f455e",
+    "icons": "#82aaff",
+    "selection": "#444267",
+    "currentLine": "#323750",
+    "caret": "#ffcc00",
+    "lineNumber": "#676e95",
+    "indentGuide": "#3c415c"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#7580ab",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#7580ab",
+      "style": "italic"
+    },
+    "docTag": "#c792ea",
+    "string": "#c3e88d",
+    "escape": "#f78c6c",
+    "regex": "#80cbc4",
+    "number": "#f78c6c",
+    "constant": "#82aaff",
+    "keyword": "#c792ea",
+    "type": "#ffcb6b",
+    "function": "#82aaff",
+    "builtin": "#89ddff",
+    "variable": "#bfc7d5",
+    "property": "#80cbc4",
+    "operator": "#89ddff",
+    "preprocessor": "#c792ea",
+    "tag": "#ff5572",
+    "attribute": "#ffcb6b",
+    "heading": {
+      "color": "#82b1ff",
+      "style": "bold"
+    },
+    "link": "#ff869a",
+    "label": "#82aaff",
+    "error": "#ff5572",
+    "changed": "#d0b285"
+  }
+}
