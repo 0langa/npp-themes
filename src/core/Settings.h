@@ -21,6 +21,8 @@ struct Automation {
     Mode mode{Mode::Off};
     std::string lightTheme{"modern-light"};
     std::string darkTheme{"modern-dark"};
+    std::string lightPreset; // takes the place of the theme unless it is empty
+    std::string darkPreset;
     int dayStart{7 * 60}; // minutes after midnight
     int nightStart{19 * 60};
 
@@ -52,20 +54,42 @@ struct Layout {
     friend bool operator==(const Layout&, const Layout&) = default;
 };
 
-struct Settings {
+/// The part of a look that the plugin itself is responsible for.
+struct Appearance {
     std::string theme; // empty while none is in use
-    Automation automation;
+    bool freshLook{};  // instead of a theme, the look of a freshly installed Notepad++
     AccentChoice accent;
     ToolbarIcons toolbarIcons{ToolbarIcons::Accents};
     FrameOptions frame;
     TextOptions text;
     int lineSpacing{}; // extra pixels between lines
     bool adaptOwnLanguages{true};
+
+    friend bool operator==(const Appearance&, const Appearance&) = default;
+};
+
+/// A whole look under one name.
+struct Preset : Appearance {
+    std::string name;
+    std::map<std::string, std::string> options; // ids of `NativeOption`s
+    std::string dialogFont;
+
+    friend bool operator==(const Preset&, const Preset&) = default;
+};
+
+/// Whether two presets look the same, whatever their names are. An option that only one of them has comes from another
+/// version of Notepad++ and does not count.
+[[nodiscard]] bool sameLook(const Preset& one, const Preset& other);
+
+struct Settings : Appearance {
+    Automation automation;
     std::vector<std::string> favorites;
     std::vector<Layout> layouts;
+    std::vector<Preset> presets;
+    std::string preset;           // the last one used or saved. The look may have changed since
+    std::optional<Preset> before; // the look that a preset has replaced, unless another preset has the same
     std::map<std::string, std::string> original; // how Notepad++ looked before the first change
-    bool freshLook{};                            // instead of a theme, the look of a freshly installed Notepad++
-    std::map<std::string, std::string> setAside; // options which that has replaced and which have yet to come back
+    std::map<std::string, std::string> setAside; // what the fresh look has replaced and what has yet to come back
     bool welcomed{};
 
     friend bool operator==(const Settings&, const Settings&) = default;
@@ -87,5 +111,15 @@ struct Backup {
 /// Nothing when the text holds something else, such as a theme.
 [[nodiscard]] std::optional<Backup> parseBackup(std::string_view json);
 [[nodiscard]] std::string serializeBackup(const Backup& backup);
+
+/// A preset for someone else, with the themes that only its owner has.
+struct SharedPreset {
+    Preset preset;
+    std::vector<Theme> themes;
+};
+
+/// Nothing when the text holds something else.
+[[nodiscard]] std::optional<SharedPreset> parsePreset(std::string_view json);
+[[nodiscard]] std::string serializePreset(const SharedPreset& shared);
 
 } // namespace nppthemes

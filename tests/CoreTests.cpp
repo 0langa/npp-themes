@@ -287,7 +287,7 @@ TEST(code_themes_can_be_imported) {
 TEST(settings_survive_the_round_trip) {
     Settings settings;
     settings.theme = "own-blue";
-    settings.automation = {Automation::Mode::ByTime, "a", "b", 8 * 60 + 30, 21 * 60};
+    settings.automation = {Automation::Mode::ByTime, "a", "b", "Work", "Night", 8 * 60 + 30, 21 * 60};
     settings.accent = {AccentChoice::Source::Own, rgb(0x123456)};
     settings.toolbarIcons = ToolbarIcons::Whole;
     settings.frame = {.titleBar = FrameOptions::TitleBar::Merged,
@@ -309,10 +309,22 @@ TEST(settings_survive_the_round_trip) {
     settings.freshLook = true;
     settings.setAside = {{"option.tabs.compact", "0"}};
     settings.welcomed = true;
+    Preset preset;
+    static_cast<Appearance&>(preset) = settings;
+    preset.name = "Work \u201Cquoted\u201D";
+    preset.options = {{"toolbar.visible", "0"}};
+    preset.dialogFont = "Verdana";
+    settings.presets = {preset, {}};
+    settings.presets[1].name = "Night";
+    settings.preset = "Night";
+    settings.before = preset;
     CHECK(parseSettings(serializeSettings(settings)) == settings);
+    CHECK(parsePreset(serializePreset({preset, {}}))->preset == preset);
+    CHECK(!parsePreset(serializeSettings(settings)) && !parsePreset("nonsense") && !parsePreset("[1]"));
     const Settings moved = parseBackup(serializeBackup({settings, {}, "Arial", {}}))->settings;
     CHECK(moved.favorites == settings.favorites && moved.original.empty() && !moved.freshLook &&
           moved.setAside.empty());
+    CHECK(moved.presets == settings.presets && moved.preset.empty() && !moved.before);
 }
 
 TEST(odd_settings_fall_back_to_defaults) {
@@ -320,7 +332,8 @@ TEST(odd_settings_fall_back_to_defaults) {
     CHECK(parseSettings("{}") == Settings{});
     const Settings settings = parseSettings(R"({"theme": 5, "window": {"opacity": 3, "rowHeight": 9999,
         "titleBar": "sideways"}, "automation": {"dayStart": "99:99", "nightStart": "x"}, "favorites": [1, "a"],
-        "layouts": [{"options": {}}, 7], "text": []})");
+        "layouts": [{"options": {}}, 7], "text": [], "before": "x",
+        "presets": [{"name": "A", "theme": "nord"}, {"theme": "no name"}, {"name": "A"}, 7]})");
     CHECK(settings.theme.empty());
     CHECK(settings.frame.opacity == 40);
     CHECK(settings.frame.rowHeight == 56);
@@ -329,6 +342,7 @@ TEST(odd_settings_fall_back_to_defaults) {
     CHECK(settings.automation.nightStart == Automation{}.nightStart);
     CHECK(settings.favorites == std::vector<std::string>{"a"});
     CHECK(settings.layouts.empty());
+    CHECK(settings.presets.size() == 1 && settings.presets[0].theme == "nord" && !settings.before);
 }
 
 TEST(day_and_night_are_told_apart) {
@@ -368,6 +382,8 @@ TEST(option_table_is_consistent) {
         CHECK(option.kind != NativeOption::Kind::Number || (option.minimum < option.maximum && option.step > 0));
     }
     CHECK(findNativeOption("nothing") == nullptr);
+    CHECK(std::count_if(nativeOptions().begin(), nativeOptions().end(),
+                        [](const auto& option) { return isHabit(option.id); }) == 5);
 }
 
 TEST(every_option_has_the_value_of_a_fresh_installation) {

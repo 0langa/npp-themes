@@ -47,3 +47,5 @@ A theme names 26 roles such as keyword, string or tag. `StyleMap` assigns each o
 | `themes` | The built-in themes |
 
 `tools/theme-tool` imports and checks themes on the command line. `tests/ui-host` shows the theme window without Notepad++ or draws its pages into pictures. `tools/host-test.ps1` runs the plugin in a real Notepad++, CI does so with several versions.
+
+Tests run silently next to someone's work. If anything in them makes Windows beep, `tests/Silence.h` keeps that quiet and the test fails.

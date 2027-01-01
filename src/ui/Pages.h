@@ -10,13 +10,15 @@
 
 namespace nppthemes {
 
-enum class Page : std::uint8_t { Themes, Colors, Editor, Window, Toolbar, Automatic, Backup, Count };
+enum class Page : std::uint8_t { Themes, Presets, Colors, Editor, Window, Toolbar, Automatic, Backup, Count };
 
 /// Things the content asks its window to do, because they need Windows dialogs.
 struct Request {
     enum class Kind : std::uint8_t {
         ImportTheme,
         ExportTheme,
+        ImportPreset,
+        ExportPreset,
         ImportSettings,
         ExportSettings,
         OpenFolder,
@@ -24,7 +26,7 @@ struct Request {
         Close
     };
     Kind kind{};
-    std::string theme;
+    std::string subject; // the id of a theme or the name of a preset
     std::wstring text;
 };
 
@@ -51,6 +53,7 @@ class Pages {
   private:
     void sidebar(Ui& ui, const Rect& area);
     void themesPage(Ui& ui);
+    void presetsPage(Ui& ui);
     void colorsPage(Ui& ui);
     void editorPage(Ui& ui);
     void windowPage(Ui& ui);
@@ -68,6 +71,14 @@ class Pages {
     void startSaving();
     void saveRow(Ui& ui);
     void themeFileRows(Ui& ui);
+    void presetGrid(Ui& ui, const std::vector<Preset>& presets, const Preset& present);
+    void presetCard(Ui& ui, const Rect& area, const Preset& preset, bool shown);
+    void presetMenu(Ui& ui);
+    void presetNameRow(Ui& ui);
+    void presetFileRows(Ui& ui, const Preset& present);
+    void lookBeforeRow(Ui& ui, const Preset& present);
+    void startNaming(const std::string& preset);
+    void useAutomatically(bool dark, const std::string& theme, const std::string& preset);
     void colorHeader(Ui& ui);
     void colorGroup(Ui& ui, ColorGroup group, std::wstring_view title);
     void syntaxGroup(Ui& ui);
@@ -86,6 +97,7 @@ class Pages {
     void fileRows(Ui& ui);
 
     [[nodiscard]] std::wstring lookInUse() const;
+    [[nodiscard]] std::wstring contentOf(const Preset& preset) const;
     [[nodiscard]] const std::vector<std::wstring>& fonts();
     const std::vector<std::wstring>& dialogFonts(const std::wstring& current);
     [[nodiscard]] std::vector<Color> suggestions() const;
@@ -97,14 +109,21 @@ class Pages {
         std::wstring name;
     };
 
+    /// A preset while it is being renamed, or the present look while it becomes a preset.
+    struct Naming {
+        std::string preset; // empty for a new one
+        std::wstring name;
+    };
+
     Controller& controller_;
     Page page_{Page::Themes};
     std::wstring search_;
     int filter_{};
     int sample_{};
     std::string menuTheme_;
+    std::string menuPreset_;
     std::optional<Saving> saving_;
-    bool renaming_{};
+    std::optional<Naming> naming_;
     std::vector<std::wstring> fonts_;
     std::vector<std::wstring> dialogFonts_;
     std::optional<Request> request_;

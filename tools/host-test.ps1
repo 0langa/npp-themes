@@ -169,6 +169,33 @@ if ($third.Count -eq 1) {
     $problems.Add("3-undone: $($third.Count) states instead of 1")
 }
 
+Write-Host 'Presets'
+$presets = @(Invoke-Script '7-presets')
+$looks = Get-Lines '7-presets' '^look '
+if ($presets.Count -eq 7 -and $looks.Count -eq 7) {
+    Assert-Same $presets[0] $first[0] 'Saved without a theme'
+    Assert-Theme $presets[1] 'github-light' 'The preset Work'
+    Assert-Theme $presets[2] 'dracula' 'The preset Night'
+    Assert ($presets[2].menu -eq '0') 'The preset Night: the title bar is not merged'
+    for ($i = 0; $i -lt 3; ++$i) {
+        $name = ('plain', 'work', 'night')[$i]
+        Assert-Same $presets[$i + 3] $presets[$i] "The preset $name again"
+        Assert-SameLook $looks[$i + 3] $looks[$i] "The preset $name again"
+    }
+    Assert-Same $presets[6] $first[0] 'Undone after presets'
+    Assert-SameLook $looks[6] $untouched 'Undone after presets'
+} else {
+    $problems.Add("7-presets: $($presets.Count) states instead of 7, $($looks.Count) looks instead of 7")
+}
+$chosen = (Get-Lines '7-presets' '^chosen ') -replace '^chosen Presets\|?', '' -join '; '
+Assert ($chosen -eq 'Preset night; Preset plain; Preset work; Preset night; ') "Presets in use: $chosen"
+$menu = (Get-Lines '7-presets' '^commands ')
+$rest = '|&Next preset|&Save or manage presets' + [char]0x2026
+Assert ($menu[0] -eq "commands *&1  plain|$rest") "Menu of the presets: $($menu[0])"
+Assert ($menu[1] -eq "commands &1  plain|&2  work|*&3  night|$rest") "Menu of the presets: $($menu[1])"
+$sizes = (Get-Lines '7-presets' '^editor ') -replace '^.*-> ', '' -join ' '
+Assert ($sizes -match '^\d+ 14 10$' -and $sizes -notmatch '^14') "Font sizes of the presets: $sizes"
+
 Write-Host 'Own styles'
 $styles = Join-Path $app 'stylers.xml'
 $python = '<LexerType name="python" desc="Python" ext="'

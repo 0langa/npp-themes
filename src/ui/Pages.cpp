@@ -26,6 +26,7 @@ struct PageInfo {
 };
 constexpr std::array<PageInfo, static_cast<std::size_t>(Page::Count)> pageInfo{{
     {"page.themes", L"Themes", symbol::gallery},
+    {"page.presets", L"Presets", symbol::layers},
     {"page.colors", L"Colors", symbol::palette},
     {"page.editor", L"Text area", symbol::font},
     {"page.window", L"Window", symbol::window},
@@ -89,11 +90,57 @@ constexpr std::wstring_view freshName = L"Notepad++\u2019s own look";
     return palette;
 }
 
-/// Marks the picture of the look in use.
-void checkBadge(Canvas& canvas, const UiColors& colors, const Rect& picture) {
-    const Point center{picture.right() - 12, picture.y + 12};
-    canvas.fillCircle(center, 10, colors.accent);
-    canvas.icon(symbol::check, {center.x - 10, center.y - 10, 20, 20}, 11, colors.onAccent);
+/// The cards of themes and presets: a picture with a name and a line about it.
+struct CardFace {
+    std::wstring_view name;
+    std::wstring_view about;
+    const Palette& palette;
+    PreviewParts parts;
+    bool active{};
+    float reserved{}; // at the end of the two lines
+};
+
+[[nodiscard]] Rect pictureOn(const Rect& card) {
+    return {card.x + 6, card.y + 6, card.w - 12, card.h - 52};
+}
+
+void drawCard(Ui& ui, const Rect& area, const CardFace& face, float hover) {
+    auto& canvas = ui.canvas();
+    const auto& colors = ui.colors();
+    const Rect picture = pictureOn(area);
+    canvas.fillRounded(area, 8, mix(colors.surface, colors.surfaceHover, hover));
+    drawWindowPreview(canvas, picture, face.palette, face.parts);
+    canvas.outline(area, 8, face.active ? colors.accent : mix(colors.border, colors.muted, hover),
+                   face.active ? 2.0f : 1.0f);
+    const Rect lines{area.x + 14, picture.bottom() + 6, area.w - 28 - face.reserved, 40};
+    canvas.text(face.name, {lines.x, lines.y, lines.w, 20}, {.size = 13.5f, .weight = Weight::Semibold}, colors.text);
+    canvas.text(face.about, {lines.x, lines.y + 19, lines.w, 16}, {.size = 11.5f}, colors.muted);
+    if (face.active) {
+        const Point center{picture.right() - 12, picture.y + 12};
+        canvas.fillCircle(center, 10, colors.accent);
+        canvas.icon(symbol::check, {center.x - 10, center.y - 10, 20, 20}, 11, colors.onAccent);
+    }
+}
+
+/// The small buttons on a card.
+void drawCardButton(Ui& ui, const Rect& area, wchar_t symbol, Color color, const Ui::Contact& state) {
+    if (state.hover > 0) {
+        ui.canvas().fillRounded(area, 5, mix(ui.colors().surfaceHover, ui.colors().text, 0.12), state.hover);
+    }
+    ui.canvas().icon(symbol, area, 14, color);
+}
+
+/// What a saved arrangement shows of the window.
+[[nodiscard]] PreviewParts partsOf(const FrameOptions& frame, const std::map<std::string, std::string>& options) {
+    const auto shows = [&options](const char* id, bool standard) {
+        const auto found = options.find(id);
+        return found == options.end() ? standard : found->second != "0";
+    };
+    return {.titleBar = frame.titleBar,
+            .toolbar = shows("toolbar.visible", true),
+            .tabs = shows("tabs.visible", true),
+            .compactTabs = shows("tabs.compact", false),
+            .statusBar = shows("window.statusBar", true)};
 }
 
 } // namespace
@@ -121,6 +168,9 @@ void Pages::draw(Ui& ui, Size size) {
     if (saving_ && (saving_->page != page_ || saving_->theme != controller_.settings().theme || !search_.empty())) {
         saving_.reset(); // the user has turned to something else
     }
+    if (page_ != Page::Presets || !search_.empty()) {
+        naming_.reset();
+    }
     ui.setSearch(search_);
     const std::string scrollKey = "scroll." + std::to_string(search_.empty() ? static_cast<int>(page_) : 99);
     ui.beginScroll(ui.id(scrollKey), content, pagePadding);
@@ -130,6 +180,9 @@ void Pages::draw(Ui& ui, Size size) {
         switch (page_) {
         case Page::Themes:
             themesPage(ui);
+            break;
+        case Page::Presets:
+            presetsPage(ui);
             break;
         case Page::Colors:
             colorsPage(ui);
@@ -155,6 +208,7 @@ void Pages::draw(Ui& ui, Size size) {
     ui.endScroll();
     ui.setSearch({});
     themeMenu(ui);
+    presetMenu(ui);
 
     if (auto message = controller_.takeMessage()) {
         message_ = std::move(message);
@@ -387,21 +441,13 @@ void Pages::freshCard(Ui& ui, const Rect& area) {
     const bool active = controller_.freshLookInUse();
     const auto card = ui.contact("theme.fresh", area, WidgetRole::Card, std::wstring(freshName), active);
     if (ui.visible(area)) {
-        auto& canvas = ui.canvas();
-        const auto& colors = ui.colors();
-        const Rect picture{area.x + 6, area.y + 6, area.w - 12, area.h - 52};
-        canvas.fillRounded(area, 8, mix(colors.surface, colors.surfaceHover, card.hover));
-        drawWindowPreview(canvas, picture, freshPalette(),
-                          {.titleBar = FrameOptions::TitleBar::Windows, .toolbar = true});
-        canvas.outline(area, 8, active ? colors.accent : mix(colors.border, colors.muted, card.hover),
-                       active ? 2.0f : 1.0f);
-        canvas.text(freshName, {area.x + 14, picture.bottom() + 6, area.w - 28, 20},
-                    {.size = 13.5f, .weight = Weight::Semibold}, colors.text);
-        canvas.text(L"As freshly installed", {area.x + 14, picture.bottom() + 25, area.w - 28, 16}, {.size = 11.5f},
-                    colors.muted);
-        if (active) {
-            checkBadge(canvas, colors, picture);
-        }
+        drawCard(ui, area,
+                 {.name = freshName,
+                  .about = L"As freshly installed",
+                  .palette = freshPalette(),
+                  .parts = {.titleBar = FrameOptions::TitleBar::Windows, .toolbar = true},
+                  .active = active},
+                 card.hover);
     }
     if (card.clicked) { // also if it is in use already, because the user may have changed something since
         controller_.useFreshLook();
@@ -413,41 +459,32 @@ void Pages::themeCard(Ui& ui, const Rect& area, const Theme& theme) {
     const bool active = controller_.settings().theme == id;
     const bool favorite = controller_.isFavorite(id);
     const std::wstring name = shownName(theme);
-    const Rect picture{area.x + 6, area.y + 6, area.w - 12, area.h - 52};
-    const Rect label{area.x + 14, picture.bottom() + 6, area.w - 28, 40};
     // The small buttons come first, so that a click on them is not a click on the card.
-    const Rect moreArea{area.right() - 38, label.y + 2, 30, 30};
-    const Rect starArea{area.right() - 68, label.y + 2, 30, 30};
+    const Rect moreArea{area.right() - 38, pictureOn(area).bottom() + 8, 30, 30};
+    const Rect starArea{area.right() - 68, moreArea.y, 30, 30};
     const auto star = ui.contact("star." + id, starArea, WidgetRole::Toggle,
                                  (favorite ? L"Remove from favorites: " : L"Add to favorites: ") + name, favorite);
     const auto more = ui.contact("more." + id, moreArea, WidgetRole::Button, L"More for " + name);
     const auto card = ui.contact("theme." + id, area, WidgetRole::Card, name, active);
 
     if (ui.visible(area)) {
-        auto& canvas = ui.canvas();
         const auto& colors = ui.colors();
-        canvas.fillRounded(area, 8, mix(colors.surface, colors.surfaceHover, card.hover));
-        const auto& frame = controller_.settings().frame;
-        drawWindowPreview(canvas, picture, controller_.paletteOf(theme), {.titleBar = frame.titleBar});
-        canvas.outline(area, 8, active ? colors.accent : mix(colors.border, colors.muted, card.hover),
-                       active ? 2.0f : 1.0f);
         const bool pointed = card.hovered || star.hovered || more.hovered || star.focused || more.focused;
-        const float textWidth = label.w - (pointed || favorite ? 58.0f : 28.0f);
-        canvas.text(name, {label.x, label.y, textWidth, 20}, {.size = 13.5f, .weight = Weight::Semibold}, colors.text);
-        canvas.text(originText(theme), {label.x, label.y + 19, textWidth, 16}, {.size = 11.5f}, colors.muted);
-        for (const auto& [state, place] : {std::pair{star, starArea}, std::pair{more, moreArea}}) {
-            if (state.hover > 0) {
-                canvas.fillRounded(place, 5, mix(colors.surfaceHover, colors.text, 0.12), state.hover);
-            }
-        }
+        const std::wstring about = originText(theme);
+        drawCard(ui, area,
+                 {.name = name,
+                  .about = about,
+                  .palette = controller_.paletteOf(theme),
+                  .parts = {.titleBar = controller_.settings().frame.titleBar},
+                  .active = active,
+                  .reserved = pointed || favorite ? 58.0f : 28.0f},
+                 card.hover);
         if (pointed || favorite) {
-            canvas.icon(favorite ? symbol::starFilled : symbol::star, starArea, 14,
-                        favorite ? colors.accent : colors.muted);
+            drawCardButton(ui, starArea, favorite ? symbol::starFilled : symbol::star,
+                           favorite ? colors.accent : colors.muted, star);
         }
-        canvas.icon(symbol::more, moreArea, 14, pointed ? colors.muted : mix(colors.surface, colors.muted, 0.6));
-        if (active) {
-            checkBadge(canvas, colors, picture);
-        }
+        drawCardButton(ui, moreArea, symbol::more, pointed ? colors.muted : mix(colors.surface, colors.muted, 0.6),
+                       more);
     }
     if (star.clicked) {
         controller_.toggleFavorite(id);
@@ -475,12 +512,7 @@ void Pages::themeMenu(Ui& ui) {
     switch (*choice) {
     case 0:
     case 1:
-        controller_.change([&](Settings& settings) {
-            (*choice == 0 ? settings.automation.lightTheme : settings.automation.darkTheme) = id;
-        });
-        controller_.say(controller_.settings().automation.mode == Automation::Mode::Off
-                            ? L"Noted. Turn on switching on the Automatic page."
-                            : L"Noted.");
+        useAutomatically(*choice == 1, id, {});
         break;
     case 2:
         controller_.duplicate(id);
@@ -495,6 +527,212 @@ void Pages::themeMenu(Ui& ui) {
     default:
         break;
     }
+}
+
+/// Gives a theme or a preset its turn by day or at night.
+void Pages::useAutomatically(bool dark, const std::string& theme, const std::string& preset) {
+    controller_.change([&](Settings& settings) {
+        auto& automation = settings.automation;
+        if (preset.empty()) {
+            (dark ? automation.darkTheme : automation.lightTheme) = theme;
+        }
+        (dark ? automation.darkPreset : automation.lightPreset) = preset;
+    });
+    controller_.say(controller_.settings().automation.mode == Automation::Mode::Off
+                        ? L"Noted. Turn on switching on the Automatic page."
+                        : L"Noted.");
+}
+
+// ---- Presets -------------------------------------------------------------------------------------------------------
+
+std::wstring Pages::contentOf(const Preset& preset) const {
+    if (preset.theme.empty()) {
+        return preset.freshLook ? std::wstring(freshName) : L"Your colors from before the plugin";
+    }
+    const Theme* theme = controller_.library().find(preset.theme);
+    std::wstring text = theme != nullptr ? shownName(*theme) : L"A theme that is gone";
+    const std::wstring font = fromUtf8(preset.text.fontFamily);
+    const std::wstring size = preset.text.fontSize == 0 ? L"" : std::to_wstring(preset.text.fontSize) + L" pt";
+    if (!font.empty() || !size.empty()) {
+        text += L" \u00B7 " + font + (font.empty() || size.empty() ? L"" : L", ") + size;
+    }
+    return text;
+}
+
+void Pages::presetsPage(Ui& ui) {
+    controller_.loadThemesOfPresets();
+    const Rect top = ui.column();
+    ui.heading(L"Presets");
+    if (ui.button("presets.save", {top.right() - 112 - 192, top.y, 192, 34}, L"Save the present look\u2026",
+                  ButtonLook::Primary, symbol::saveAs)) {
+        if (naming_) {
+            naming_.reset();
+        } else {
+            startNaming({});
+        }
+    }
+    if (ui.button("presets.import", {top.right() - 104, top.y, 104, 34}, L"Import\u2026", ButtonLook::Normal,
+                  symbol::import)) {
+        request_ = Request{Request::Kind::ImportPreset, {}, {}};
+    }
+    presetNameRow(ui);
+
+    const auto presets = controller_.settings().presets; // a click may change the list
+    const Preset present = controller_.present();
+    if (presets.empty()) {
+        ui.paragraph(L"A preset keeps a whole look under one name: theme, accent color, window, toolbar, tabs, margins "
+                     L"and fonts. Save one for work and one for the night, and change between them with one click.");
+    } else {
+        const std::string last = controller_.settings().preset;
+        if (const Preset* preset = controller_.findPreset(last); preset != nullptr && !sameLook(*preset, present)) {
+            if (ui.buttonRow("presets.update", L"You have changed \u201C" + fromUtf8(last) + L"\u201D",
+                             L"Save the changes in it, or click its card to go back", L"Save the changes")) {
+                controller_.savePreset(last);
+            }
+            ui.space(8);
+        }
+        presetGrid(ui, presets, present);
+    }
+    lookBeforeRow(ui, present);
+    if (!presets.empty()) {
+        ui.space(12);
+        ui.paragraph(L"Presets are in the Plugins menu too. For keys, go to Settings > Shortcut Mapper > Plugin "
+                     L"commands: \u201CPreset 1\u201D to \u201CPreset 9\u201D are the first ones here, in this order.");
+    }
+}
+
+void Pages::startNaming(const std::string& preset) {
+    page_ = Page::Presets;
+    search_.clear();
+    std::wstring name = fromUtf8(preset);
+    if (preset.empty()) {
+        const Theme* theme = controller_.active();
+        name = fromUtf8(controller_.freePresetName(theme != nullptr ? toUtf8(shownName(*theme)) : "My look"));
+    }
+    naming_ = Naming{preset, std::move(name)};
+}
+
+void Pages::presetNameRow(Ui& ui) {
+    if (!naming_) {
+        return;
+    }
+    const std::string preset = naming_->preset;
+    const auto answer = preset.empty() ? ui.nameRow("presets.name", L"Save the present look",
+                                                    L"For example Work or Night", naming_->name, L"Save")
+                                       : ui.nameRow("presets.rename", L"Rename \u201C" + fromUtf8(preset) + L"\u201D",
+                                                    L"The preset itself stays as it is", naming_->name, L"Rename");
+    if (answer == Ui::NameAnswer::Accepted) {
+        const std::string name = toUtf8(naming_->name);
+        if (preset.empty()) {
+            controller_.savePreset(name);
+        } else if (!controller_.renamePreset(preset, name)) {
+            return; // the name is taken
+        }
+        naming_.reset();
+    } else if (answer == Ui::NameAnswer::Canceled) {
+        naming_.reset();
+    }
+}
+
+void Pages::presetGrid(Ui& ui, const std::vector<Preset>& presets, const Preset& present) {
+    const float width = ui.column().w;
+    const int columns = std::max(2, static_cast<int>((width + cardGap) / (216 + cardGap)));
+    const float cardWidth = (width - cardGap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+    Rect row{};
+    for (int i = 0; i < static_cast<int>(presets.size()); ++i) {
+        if (i % columns == 0) {
+            row = ui.take(cardWidth * 0.56f + 52, cardGap);
+        }
+        const Preset& preset = presets[static_cast<std::size_t>(i)];
+        presetCard(ui, {row.x + static_cast<float>(i % columns) * (cardWidth + cardGap), row.y, cardWidth, row.h},
+                   preset, sameLook(preset, present));
+    }
+}
+
+void Pages::presetCard(Ui& ui, const Rect& area, const Preset& preset, bool shown) {
+    const std::wstring name = fromUtf8(preset.name);
+    const Rect moreArea{area.right() - 38, pictureOn(area).bottom() + 8, 30, 30};
+    const auto more = ui.contact("preset.more." + preset.name, moreArea, WidgetRole::Button, L"More for " + name);
+    const auto card = ui.contact("preset." + preset.name, area, WidgetRole::Card, L"Preset " + name, shown);
+    if (ui.visible(area)) {
+        const auto& colors = ui.colors();
+        const std::wstring about = contentOf(preset);
+        const bool own = preset.theme.empty(); // then the plugin does not touch the frame
+        const Palette palette = controller_.paletteOf(preset);
+        drawCard(ui, area,
+                 {.name = name,
+                  .about = about,
+                  .palette = own && !palette.dark ? freshPalette() : palette,
+                  .parts = partsOf(own ? FrameOptions{.titleBar = FrameOptions::TitleBar::Windows} : preset.frame,
+                                   preset.options),
+                  .active = shown,
+                  .reserved = 28},
+                 card.hover);
+        const bool pointed = card.hovered || more.hovered || more.focused;
+        drawCardButton(ui, moreArea, symbol::more, pointed ? colors.muted : mix(colors.surface, colors.muted, 0.6),
+                       more);
+    }
+    if (more.clicked) {
+        menuPreset_ = preset.name;
+        ui.openMenu("preset.menu", {moreArea.right(), moreArea.bottom()},
+                    {L"Save the present look in it", L"Rename\u2026", L"Move to the front", L"Use during the day",
+                     L"Use at night", L"Export\u2026", L"Delete"});
+    } else if (card.clicked) {
+        controller_.usePreset(preset.name);
+    }
+}
+
+void Pages::presetMenu(Ui& ui) {
+    const auto choice = ui.menuResult("preset.menu");
+    if (!choice) {
+        return;
+    }
+    const std::string name = menuPreset_;
+    switch (*choice) {
+    case 0:
+        controller_.savePreset(name);
+        break;
+    case 1:
+        startNaming(name);
+        break;
+    case 2:
+        controller_.movePresetToFront(name);
+        break;
+    case 3:
+    case 4:
+        useAutomatically(*choice == 4, {}, name);
+        break;
+    case 5:
+        request_ = Request{Request::Kind::ExportPreset, name, {}};
+        break;
+    case 6:
+        controller_.removePreset(name);
+        break;
+    default:
+        break;
+    }
+}
+
+void Pages::lookBeforeRow(Ui& ui, const Preset& present) {
+    const auto& before = controller_.settings().before;
+    if (before && !sameLook(*before, present) &&
+        ui.buttonRow("presets.before", L"The look from before the last preset", contentOf(*before), L"Bring it back")) {
+        controller_.useLookBefore();
+    }
+}
+
+/// The same as rows, for the search.
+void Pages::presetFileRows(Ui& ui, const Preset& present) {
+    if (ui.buttonRow("find.preset", L"Save the present look as a preset",
+                     L"Theme, colors, window, toolbar, tabs and fonts under one name", L"Save\u2026")) {
+        ui.cancelText();
+        startNaming({});
+    }
+    if (ui.buttonRow("find.preset.import", L"Import a preset from a file", L"From another computer or someone else",
+                     L"Import\u2026")) {
+        request_ = Request{Request::Kind::ImportPreset, {}, {}};
+    }
+    lookBeforeRow(ui, present);
 }
 
 // ---- Colors --------------------------------------------------------------------------------------------------------
@@ -888,10 +1126,10 @@ void Pages::overrideRows(Ui& ui) {
 
 void Pages::layoutCards(Ui& ui) {
     std::vector<const Layout*> layouts;
-    for (const auto& layout : Controller::layoutPresets()) {
+    for (const auto& layout : Controller::builtInLayouts()) {
         layouts.push_back(&layout);
     }
-    const std::size_t presets = layouts.size();
+    const std::size_t builtIn = layouts.size();
     const auto own = controller_.settings().layouts;
     for (const auto& layout : own) {
         layouts.push_back(&layout);
@@ -906,7 +1144,7 @@ void Pages::layoutCards(Ui& ui) {
         }
         const Layout& layout = *layouts[static_cast<std::size_t>(i)];
         const Rect card{row.x + static_cast<float>(i % columns) * (width + 12), row.y, width, row.h};
-        const bool mine = static_cast<std::size_t>(i) >= presets;
+        const bool mine = static_cast<std::size_t>(i) >= builtIn;
         const std::string key = (mine ? "layout.own." : "layout.") + layout.name;
         const std::wstring name = fromUtf8(layout.name);
         Ui::Contact remove{};
@@ -918,18 +1156,9 @@ void Pages::layoutCards(Ui& ui) {
         if (ui.visible(card)) {
             auto& canvas = ui.canvas();
             const auto& colors = ui.colors();
-            const auto shows = [&layout](const char* id, bool standard) {
-                const auto found = layout.options.find(id);
-                return found == layout.options.end() ? standard : found->second != "0";
-            };
             canvas.fillRounded(card, 8, mix(colors.surface, colors.surfaceHover, state.hover));
             const Rect picture{card.x + 6, card.y + 6, card.w - 12, card.h - 36};
-            drawWindowPreview(canvas, picture, controller_.palette(),
-                              {.titleBar = layout.frame.titleBar,
-                               .toolbar = shows("toolbar.visible", true),
-                               .tabs = shows("tabs.visible", true),
-                               .compactTabs = shows("tabs.compact", false),
-                               .statusBar = shows("window.statusBar", true)});
+            drawWindowPreview(canvas, picture, controller_.palette(), partsOf(layout.frame, layout.options));
             canvas.outline(picture, 6, colors.border);
             canvas.outline(card, 8, mix(colors.border, colors.muted, state.hover));
             canvas.text(name, {card.x + 12, picture.bottom(), card.w - (mine ? 48 : 24), 30},
@@ -1034,7 +1263,8 @@ void Pages::windowPage(Ui& ui) {
     ui.title(L"Layouts");
     layoutCards(ui);
     std::wstring name;
-    if (ui.textRow("layout.save", L"Save the present layout", L"Enter a name. Colors are not part of it", name, 200) &&
+    if (ui.textRow("layout.save", L"Save the present layout", L"Enter a name. For colors and fonts too, save a preset",
+                   name, 200) &&
         !name.empty()) {
         controller_.saveLayout(toUtf8(name));
     }
@@ -1081,13 +1311,22 @@ void Pages::automaticRows(Ui& ui) {
         controller_.change(
             [mode](Settings& settings) { settings.automation.mode = static_cast<Automation::Mode>(mode); });
     }
-    const auto themeRow = [&](std::string_view key, std::wstring_view label, bool dark, const std::string& current) {
+    const auto presets = controller_.settings().presets;
+    const auto themeRow = [&](std::string_view key, std::wstring_view label, bool dark, const std::string& current,
+                              const std::string& preset) {
         std::vector<std::wstring> names;
-        std::vector<std::string> ids;
+        std::vector<std::string> ids; // those of presets come first
         int index = -1;
+        for (const auto& entry : presets) {
+            if (entry.name == preset) {
+                index = static_cast<int>(ids.size());
+            }
+            names.push_back(L"Preset \u201C" + fromUtf8(entry.name) + L"\u201D");
+            ids.push_back(entry.name);
+        }
         for (const auto& theme : controller_.library().themes()) {
             if (theme.dark == dark) {
-                if (theme.id == current) {
+                if (index < 0 && theme.id == current) {
                     index = static_cast<int>(ids.size());
                 }
                 names.push_back(shownName(theme));
@@ -1100,15 +1339,21 @@ void Pages::automaticRows(Ui& ui) {
             names.push_back(shownName(*other));
             ids.push_back(other->id);
         }
-        if (ui.listRow(key, label, L"", names, index) && index >= 0) {
+        if (ui.listRow(key, label, presets.empty() ? L"" : L"Or a preset, for a whole look", names, index) &&
+            index >= 0) {
             const std::string id = ids[static_cast<std::size_t>(index)];
+            const bool whole = static_cast<std::size_t>(index) < presets.size();
             controller_.change([&](Settings& settings) {
-                (dark ? settings.automation.darkTheme : settings.automation.lightTheme) = id;
+                auto& next = settings.automation;
+                (dark ? next.darkPreset : next.lightPreset) = whole ? id : "";
+                if (!whole) {
+                    (dark ? next.darkTheme : next.lightTheme) = id;
+                }
             });
         }
     };
-    themeRow("auto.light", L"Light theme", false, automation.lightTheme);
-    themeRow("auto.dark", L"Dark theme", true, automation.darkTheme);
+    themeRow("auto.light", L"Light theme", false, automation.lightTheme, automation.lightPreset);
+    themeRow("auto.dark", L"Dark theme", true, automation.darkTheme, automation.darkPreset);
     if (automation.mode == Automation::Mode::ByTime || ui.searching()) {
         const auto clock = [](int minutes) {
             wchar_t text[8]{};
@@ -1133,7 +1378,8 @@ void Pages::automaticPage(Ui& ui) {
     ui.paragraph(
         L"The Plugins menu has commands for the next and previous theme and for switching between light and dark. "
         L"Give them keys under Settings > Shortcut Mapper > Plugin commands. If you have favorites, next and "
-        L"previous stay among them.");
+        L"previous stay among them. To change fonts and layout along with the colors, save presets and choose them "
+        L"here.");
 }
 
 // ---- Backup and about ----------------------------------------------------------------------------------------------
@@ -1156,11 +1402,11 @@ void Pages::goingBackRows(Ui& ui) {
 
 void Pages::fileRows(Ui& ui) {
     if (ui.buttonRow("backup.export", L"Save the settings to a file",
-                     L"Everything on these pages, with your own themes and layouts", L"Save\u2026")) {
+                     L"Everything on these pages, with your own themes, presets and layouts", L"Save\u2026")) {
         request_ = Request{Request::Kind::ExportSettings, {}, {}};
     }
     if (ui.buttonRow("backup.import", L"Load settings from a file",
-                     L"Your own themes and layouts stay, the rest is replaced", L"Load\u2026")) {
+                     L"Your own themes, presets and layouts stay, the rest is replaced", L"Load\u2026")) {
         request_ = Request{Request::Kind::ImportSettings, {}, {}};
     }
     if (ui.buttonRow("backup.folder", L"Your themes and settings", controller_.folder().wstring(),
@@ -1207,6 +1453,11 @@ void Pages::results(Ui& ui) {
             themes.push_back(&theme);
         }
     }
+    std::vector<Preset> presets = controller_.settings().presets;
+    std::erase_if(presets, [&](const Preset& preset) {
+        return !ui.matches(L"Preset " + fromUtf8(preset.name), contentOf(preset));
+    });
+    const Preset present = controller_.present();
     ui.section(L"Frame");
     frameRows(ui);
     ui.section(L"Bars");
@@ -1235,6 +1486,7 @@ void Pages::results(Ui& ui) {
     automaticRows(ui);
     ui.section(L"Files");
     themeFileRows(ui);
+    presetFileRows(ui, present);
     fileRows(ui);
     ui.section(L"Going back");
     goingBackRows(ui);
@@ -1244,6 +1496,10 @@ void Pages::results(Ui& ui) {
     colorGroup(ui, ColorGroup::Window, L"Window colors");
     colorGroup(ui, ColorGroup::Editor, L"Text area colors");
     colorGroup(ui, ColorGroup::Marks, L"Marks and tab colors");
+    if (!presets.empty()) {
+        ui.title(L"Presets");
+        presetGrid(ui, presets, present);
+    }
     if (!themes.empty()) {
         ui.title(L"Themes");
         themeGrid(ui, themes, false);

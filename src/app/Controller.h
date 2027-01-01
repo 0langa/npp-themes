@@ -2,11 +2,13 @@
 
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "app/Backend.h"
@@ -15,7 +17,8 @@
 
 namespace nppthemes {
 
-/// What the plugin does, without Notepad++ and without a window: which theme is in use, edits, automation, layouts.
+/// What the plugin does, without Notepad++ and without a window: which theme is in use, edits, automation, layouts and
+/// presets.
 class Controller {
   public:
     /// `folder` holds the settings and the user's themes.
@@ -47,6 +50,8 @@ class Controller {
         return palette_;
     }
     [[nodiscard]] const Palette& paletteOf(const Theme& theme);
+    /// The colors a preset would have. Without a theme, those that go with Notepad++'s own look.
+    [[nodiscard]] Palette paletteOf(const Preset& preset) const;
 
     // ---- Life
     /// Gives Notepad++ the saved look when it starts.
@@ -59,13 +64,15 @@ class Controller {
     void systemColorsChanged();
     /// Reads the themes installed with Notepad++. Takes a moment, so it waits until someone wants to see them.
     void loadNotepadThemes();
+    /// The same, if one of the presets has such a theme.
+    void loadThemesOfPresets();
 
     // ---- Choosing
     void use(const std::string& id);
     /// The next or previous favorite, or theme if there are no favorites.
     void useNeighbor(int direction);
     void useRandom();
-    /// Changes between the light and the dark theme.
+    /// Changes between the light and the dark theme, or the presets that stand in for them.
     void switchBrightness();
     [[nodiscard]] bool isFavorite(std::string_view id) const;
     void toggleFavorite(const std::string& id);
@@ -94,7 +101,7 @@ class Controller {
     bool saveAs(const std::string& name);
     void rename(const std::string& name);
     void remove(const std::string& id);
-    /// A theme of any kind, or settings.
+    /// A theme of any kind, a preset or settings.
     void importFile(const std::filesystem::path& file);
     bool importText(std::string_view text, std::string_view name);
     /// Writes a theme the way it is shown, so with the accent color chosen for all themes.
@@ -112,10 +119,30 @@ class Controller {
     void setOptionText(const NativeOption& option, const std::wstring& value);
     void setDialogFont(const std::wstring& family);
 
-    [[nodiscard]] static std::span<const Layout> layoutPresets();
+    [[nodiscard]] static std::span<const Layout> builtInLayouts();
     void useLayout(const Layout& layout);
     void saveLayout(const std::string& name);
     void removeLayout(const std::string& name);
+
+    // ---- Presets
+    [[nodiscard]] const Preset* findPreset(std::string_view name) const;
+    /// The look on display, as a preset that has no name yet.
+    [[nodiscard]] Preset present();
+    void usePreset(const std::string& name);
+    void useNextPreset();
+    /// Keeps the look on display under a name. A preset of that name is replaced.
+    void savePreset(const std::string& name);
+    /// False if the name is taken.
+    bool renamePreset(const std::string& name, const std::string& wanted);
+    void removePreset(const std::string& name);
+    /// The order matters for the next preset and for the commands of the first ones.
+    void movePresetToFront(const std::string& name);
+    /// The name, with a number if a preset has it already.
+    [[nodiscard]] std::string freePresetName(const std::string& name) const;
+    /// Brings back the look that the last preset has replaced. The present look takes its place.
+    void useLookBefore();
+    /// Writes a preset and the user's theme in it into one file. `importFile` reads it.
+    [[nodiscard]] bool exportPreset(const std::string& name, const std::filesystem::path& file);
 
     /// Writes the settings, the options of Notepad++ and the user's own themes into one file. `importFile` reads it.
     [[nodiscard]] bool exportSettings(const std::filesystem::path& file);
@@ -127,6 +154,8 @@ class Controller {
     };
     /// The latest message, once.
     [[nodiscard]] std::optional<Message> takeMessage();
+    /// Drops a message that would be old news by the time someone can read it, unless it is about a problem.
+    void forgetNews();
     void say(std::wstring text, bool problem = false);
 
   private:
@@ -142,11 +171,19 @@ class Controller {
     void applyNow();
     void saveSettings();
     void writeSettings();
-    [[nodiscard]] Theme withAccent(Theme theme) const;
+    [[nodiscard]] Theme withAccent(Theme theme, const AccentChoice& accent) const;
+    [[nodiscard]] Theme withAccent(Theme theme) const {
+        return withAccent(std::move(theme), settings_.accent);
+    }
     [[nodiscard]] Theme* editable(bool& copied);
     void replaceActive(const Theme& theme);
     void checkAutomation(bool force);
     bool addTheme(Theme theme);
+    [[nodiscard]] std::optional<std::map<std::string, std::string>> addThemes(std::vector<Theme> themes);
+    void setOptions(const Backend::Values& options, const std::string& dialogFont);
+    void keepLook();
+    [[nodiscard]] bool adopt(const Preset& look);
+    void usePreset(SharedPreset shared);
     void useBackup(Backup backup);
 
     Backend& backend_;

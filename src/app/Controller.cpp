@@ -34,23 +34,98 @@ constexpr std::array<std::string_view, 2> ownStyleFiles{"NppThemes", "Default (a
     }
 }
 
-/// Whether one of the themes comes with Notepad++. Those are only read when needed.
+/// Whether a theme comes with Notepad++. Those are only read when needed.
+[[nodiscard]] bool isNotepadTheme(const std::string& id) {
+    return id.starts_with("npp-");
+}
+
 [[nodiscard]] bool usesNotepadThemes(const Settings& settings) {
-    return settings.theme.starts_with("npp-") || settings.automation.lightTheme.starts_with("npp-") ||
-           settings.automation.darkTheme.starts_with("npp-");
+    return isNotepadTheme(settings.theme) || isNotepadTheme(settings.automation.lightTheme) ||
+           isNotepadTheme(settings.automation.darkTheme);
+}
+
+using Names = std::map<std::string, std::string>; // old ones and what they are now
+
+void follow(std::string& name, const Names& names) {
+    if (const auto found = names.find(name); found != names.end()) {
+        name = found->second;
+    }
 }
 
 /// Replaces ids of themes wherever the settings mention them.
-void replaceThemeIds(Settings& settings, const std::map<std::string, std::string>& ids) {
-    const auto follow = [&ids](std::string& id) {
-        if (const auto found = ids.find(id); found != ids.end()) {
-            id = found->second;
+void replaceThemeIds(Settings& settings, const Names& ids) {
+    follow(settings.theme, ids);
+    follow(settings.automation.lightTheme, ids);
+    follow(settings.automation.darkTheme, ids);
+    for (auto& id : settings.favorites) {
+        follow(id, ids);
+    }
+    for (auto& preset : settings.presets) {
+        follow(preset.theme, ids);
+    }
+    if (settings.before) {
+        follow(settings.before->theme, ids);
+    }
+}
+
+/// The same for names of presets.
+void replacePresetNames(Settings& settings, const Names& names) {
+    follow(settings.preset, names);
+    follow(settings.automation.lightPreset, names);
+    follow(settings.automation.darkPreset, names);
+    if (settings.before) {
+        follow(settings.before->name, names);
+    }
+}
+
+[[nodiscard]] std::string trimmed(const std::string& text) {
+    const auto first = text.find_first_not_of(' ');
+    return first == std::string::npos ? std::string{} : text.substr(first, text.find_last_not_of(' ') - first + 1);
+}
+
+template <typename Presets> [[nodiscard]] auto placeOf(Presets& presets, std::string_view name) {
+    return std::find_if(presets.begin(), presets.end(), [name](const Preset& preset) { return preset.name == name; });
+}
+
+/// The name, with a number if one of the entries has it already.
+template <typename Entries> [[nodiscard]] std::string freeName(const std::string& name, const Entries& entries) {
+    std::string candidate = name;
+    const auto taken = [&candidate](const auto& entry) { return entry.name == candidate; };
+    for (int number = 2; std::any_of(entries.begin(), entries.end(), taken); ++number) {
+        candidate = name + " " + std::to_string(number);
+    }
+    return candidate;
+}
+
+/// Adds the entries of a file to the user's, except for those that the user has already. Returns what they are called
+/// here.
+template <typename Entry, typename Same>
+[[nodiscard]] Names merge(std::vector<Entry>& own, std::vector<Entry> added, const Same& same) {
+    Names names;
+    const std::vector<Entry> present = own;
+    for (auto& entry : added) {
+        const std::string name = entry.name;
+        const auto twin =
+            std::find_if(present.begin(), present.end(), [&](const Entry& other) { return same(other, entry); });
+        if (twin != present.end()) {
+            names[name] = twin->name;
+            continue;
         }
-    };
-    follow(settings.theme);
-    follow(settings.automation.lightTheme);
-    follow(settings.automation.darkTheme);
-    std::for_each(settings.favorites.begin(), settings.favorites.end(), follow);
+        entry.name = freeName(name, own);
+        names[name] = entry.name;
+        own.push_back(std::move(entry));
+    }
+    return names;
+}
+
+[[nodiscard]] std::wstring inQuotes(const std::string& name) {
+    return L"\u201C" + fromUtf8(name) + L"\u201D";
+}
+
+/// Leaves out the options that are not about the look.
+[[nodiscard]] Backend::Values lookOf(Backend::Values options) {
+    std::erase_if(options, [](const auto& option) { return isHabit(option.first); });
+    return options;
 }
 
 [[nodiscard]] double secondsNow() {
@@ -77,18 +152,29 @@ bool Controller::freshLookInUse() const {
     return settings_.freshLook && settings_.theme.empty() && !backend_.editorIsDark();
 }
 
-Theme Controller::withAccent(Theme theme) const {
-    switch (settings_.accent.source) {
+Theme Controller::withAccent(Theme theme, const AccentChoice& accent) const {
+    switch (accent.source) {
     case AccentChoice::Source::Theme:
         break;
     case AccentChoice::Source::Windows:
         theme[Slot::Accent] = ensureContrast(backend_.windowsAccent(), resolve(theme)[Slot::Background], 3.0);
         break;
     case AccentChoice::Source::Own:
-        theme[Slot::Accent] = settings_.accent.own;
+        theme[Slot::Accent] = accent.own;
         break;
     }
     return theme;
+}
+
+Palette Controller::paletteOf(const Preset& preset) const {
+    std::string id = preset.theme;
+    if (id.empty()) {
+        const auto mode = settings_.original.find("mode");
+        const bool dark = mode != settings_.original.end() && mode->second == "1";
+        id = dark && !preset.freshLook ? "modern-dark" : "modern-light";
+    }
+    const Theme* theme = library_.find(id);
+    return resolve(theme != nullptr ? withAccent(*theme, preset.accent) : Theme{});
 }
 
 const Palette& Controller::paletteOf(const Theme& theme) {
@@ -108,13 +194,13 @@ void Controller::refreshPalette() {
 // ---- Life ----------------------------------------------------------------------------------------------------------
 
 void Controller::start() {
-    if (settings_.theme.empty()) {
-        return;
-    }
-    if (settings_.original.empty()) {
+    if (!settings_.theme.empty() && settings_.original.empty()) {
         captureOriginal(true); // the settings came from another computer
     }
     checkAutomation(true);
+    if (settings_.theme.empty()) {
+        return;
+    }
     if (active() == nullptr) {
         say(L"The theme in use is gone. Pick another one.", true);
         return;
@@ -217,15 +303,24 @@ void Controller::systemColorsChanged() {
 
 void Controller::checkAutomation(bool force) {
     const auto& automation = settings_.automation;
-    if (automation.mode == Automation::Mode::Off || settings_.theme.empty()) {
+    if (automation.mode == Automation::Mode::Off) {
         lastWantedDark_.reset();
         return;
     }
     const bool dark = automation.wantsDark(backend_.windowsIsDark(), backend_.minutesOfDay());
-    if (!force && lastWantedDark_ == dark) {
+    const bool changed = std::exchange(lastWantedDark_, dark) != dark;
+    if (!force && !changed) {
         return; // a theme the user picked in between stays until the next change
     }
-    lastWantedDark_ = dark;
+    if (settings_.theme.empty() && settings_.preset.empty()) {
+        return; // the user has left the themes for a look of their own. Presets may do without a theme
+    }
+    if (const std::string name = dark ? automation.darkPreset : automation.lightPreset; findPreset(name) != nullptr) {
+        if (name != settings_.preset) { // what has been changed since its turn began stays
+            usePreset(name);
+        }
+        return;
+    }
     const std::string id = dark ? automation.darkTheme : automation.lightTheme;
     if (id != settings_.theme && library_.find(id) != nullptr) {
         use(id);
@@ -235,6 +330,14 @@ void Controller::checkAutomation(bool force) {
 void Controller::loadNotepadThemes() {
     if (!std::exchange(notepadThemesLoaded_, true)) {
         library_.addNotepadThemes(backend_.installedThemeFolders(), ownStyleFiles);
+    }
+}
+
+void Controller::loadThemesOfPresets() {
+    const auto needed = [](const Preset& preset) { return isNotepadTheme(preset.theme); };
+    if (std::any_of(settings_.presets.begin(), settings_.presets.end(), needed) ||
+        (settings_.before && needed(*settings_.before))) {
+        loadNotepadThemes();
     }
 }
 
@@ -293,7 +396,12 @@ void Controller::useRandom() {
 
 void Controller::switchBrightness() {
     const auto& automation = settings_.automation;
-    use(palette_.dark ? automation.lightTheme : automation.darkTheme);
+    const std::string preset = palette_.dark ? automation.lightPreset : automation.darkPreset;
+    if (findPreset(preset) != nullptr) {
+        usePreset(preset);
+    } else {
+        use(palette_.dark ? automation.lightTheme : automation.darkTheme);
+    }
 }
 
 bool Controller::isFavorite(std::string_view id) const {
@@ -366,6 +474,7 @@ void Controller::useFreshLook() {
     captureOriginal(settings_.theme.empty()); // Notepad++ is in dark mode from here on, as with a theme
     setAside(backend_.captureOptions());
     settings_.theme.clear();
+    settings_.preset.clear();
     settings_.freshLook = true;
     writeSettings();
     applyPending_ = false;
@@ -396,6 +505,7 @@ void Controller::useOriginal(bool everything) {
     std::copy_if(settings_.original.begin(), settings_.original.end(), std::inserter(look, look.end()),
                  [&](const auto& entry) { return namesOption(entry.first) ? everything : colors; });
     settings_.theme.clear();
+    settings_.preset.clear();
     settings_.freshLook = false;
     if (everything) {
         settings_.original.clear();
@@ -412,6 +522,7 @@ void Controller::leave() {
     applyPending_ = false;
     forgetEdits();
     settings_.theme.clear();
+    settings_.preset.clear();
     saveSettings();
     refreshPalette();
 }
@@ -454,7 +565,7 @@ Theme* Controller::editable(bool& copied) {
         working = *saved;
         use(id);
         copied = true;
-        say(L"Your changes are kept in \u201C" + fromUtf8(working.name) + L"\u201D.");
+        say(L"Your changes are kept in " + inQuotes(working.name) + L".");
     }
     return &working;
 }
@@ -552,7 +663,7 @@ bool Controller::saveAs(const std::string& name) {
     if (!addTheme(std::move(copy))) {
         return false;
     }
-    say(L"\u201C" + fromUtf8(active()->name) + L"\u201D is saved. It is under \u201CMy own\u201D.");
+    say(inQuotes(active()->name) + L" is saved. It is under \u201CMy own\u201D.");
     return true;
 }
 
@@ -580,7 +691,7 @@ void Controller::remove(const std::string& id) {
         return;
     }
     const bool dark = theme->dark;
-    const std::wstring name = fromUtf8(theme->name);
+    const std::string name = theme->name;
     flush();
     if (!library_.remove(id)) {
         say(L"The theme could not be deleted.", true);
@@ -598,8 +709,9 @@ void Controller::remove(const std::string& id) {
     if (settings_.theme == id) {
         use(fallback);
     }
+    replaceThemeIds(settings_, {{id, fallback}}); // in presets
     saveSettings();
-    say(L"\u201C" + name + L"\u201D is deleted.");
+    say(inQuotes(name) + L" is deleted.");
 }
 
 bool Controller::importText(std::string_view text, std::string_view name) {
@@ -640,12 +752,16 @@ void Controller::importFile(const std::filesystem::path& file) {
                 loadNotepadThemes();
                 applySoon();
             }
-            say(L"\u201C" + fromUtf8(name) + L"\u201D is imported.");
+            say(inQuotes(name) + L" is imported.");
         }
         return;
     }
     if (auto backup = parseBackup(*text)) {
         useBackup(std::move(*backup));
+        return;
+    }
+    if (auto shared = parsePreset(*text)) {
+        usePreset(std::move(*shared));
         return;
     }
     try {
@@ -661,9 +777,9 @@ void Controller::importFile(const std::filesystem::path& file) {
                 return readFile(file.parent_path() / std::filesystem::path(fromUtf8(included)).filename());
             });
         }
-        const std::wstring shown = fromUtf8(theme.name);
+        const std::string shown = theme.name;
         if (addTheme(std::move(theme))) {
-            say(L"\u201C" + shown + L"\u201D is imported.");
+            say(inQuotes(shown) + L" is imported.");
         }
     } catch (const std::exception& error) {
         say(fromUtf8(error.what()), true);
@@ -676,8 +792,7 @@ bool Controller::exportTheme(const std::string& id, const std::filesystem::path&
         return false;
     }
     const bool written = writeFile(file, serializeTheme(withAccent(*theme)));
-    say(written ? L"\u201C" + fromUtf8(theme->name) + L"\u201D is exported." : L"The theme could not be saved there.",
-        !written);
+    say(written ? inQuotes(theme->name) + L" is exported." : L"The theme could not be saved there.", !written);
     return written;
 }
 
@@ -726,9 +841,20 @@ void Controller::setDialogFont(const std::wstring& family) {
     }
 }
 
-std::span<const Layout> Controller::layoutPresets() {
+/// Replaces options of Notepad++. They belong to the mode in use, so a theme has to be chosen first.
+void Controller::setOptions(const Backend::Values& options, const std::string& dialogFont) {
+    captureOriginal(false);
+    chosen(options);
+    backend_.setOptions(options);
+    if (!dialogFont.empty()) {
+        settings_.setAside.erase("dialogFont");
+        (void)backend_.setDialogFont(fromUtf8(dialogFont));
+    }
+}
+
+std::span<const Layout> Controller::builtInLayouts() {
     using Title = FrameOptions::TitleBar;
-    // Every preset names the same options, so that nothing of the previous one is left over.
+    // Every layout names the same options, so that nothing of the previous one is left over.
     const auto options = [](const char* toolbar, const char* tabs, const char* compact, const char* accentLine,
                             const char* status, const char* edge, const char* fold) {
         return std::map<std::string, std::string>{
@@ -737,7 +863,7 @@ std::span<const Layout> Controller::layoutPresets() {
             {"tabs.inactive", "1"},  {"margins.edge", edge},       {"margins.border", edge[0] == '1' ? "2" : "0"},
             {"margins.fold", fold},  {"margins.lineNumbers", "1"}};
     };
-    static const std::array<Layout, 5> presets{{
+    static const std::array<Layout, 5> layouts{{
         {"Classic", {.titleBar = Title::Colored}, options("1", "1", "1", "1", "1", "1", "3")},
         {"Modern", {.titleBar = Title::Merged, .rowHeight = 38}, options("1", "1", "1", "1", "1", "0", "1")},
         {"Compact", {.titleBar = Title::Merged, .rowHeight = 32}, options("0", "1", "1", "1", "1", "0", "1")},
@@ -748,13 +874,11 @@ std::span<const Layout> Controller::layoutPresets() {
          {.titleBar = Title::Merged, .rowHeight = 32, .icon = false},
          options("0", "0", "1", "1", "0", "0", "4")},
     }};
-    return presets;
+    return layouts;
 }
 
 void Controller::useLayout(const Layout& layout) {
-    captureOriginal(false);
-    chosen(layout.options);
-    backend_.setOptions(layout.options);
+    setOptions(layout.options, {});
     change([&layout](Settings& settings) {
         const int opacity = settings.frame.opacity;
         const auto border = settings.frame.border;
@@ -771,14 +895,14 @@ void Controller::useLayout(const Layout& layout) {
         settings.frame.scrollBars = scrollBars;
         settings.frame.scrollMarks = scrollMarks;
     });
-    say(L"Layout \u201C" + fromUtf8(layout.name) + L"\u201D is in use.");
+    say(L"Layout " + inQuotes(layout.name) + L" is in use.");
 }
 
 void Controller::saveLayout(const std::string& name) {
     if (name.empty()) {
         return;
     }
-    Layout layout{name, settings_.frame, backend_.options()};
+    Layout layout{name, settings_.frame, lookOf(backend_.options())};
     std::erase_if(settings_.layouts, [&name](const Layout& other) { return other.name == name; });
     settings_.layouts.push_back(std::move(layout));
     saveSettings();
@@ -790,6 +914,179 @@ void Controller::removeLayout(const std::string& name) {
     saveSettings();
 }
 
+// ---- Presets -------------------------------------------------------------------------------------------------------
+
+const Preset* Controller::findPreset(std::string_view name) const {
+    const auto found = placeOf(settings_.presets, name);
+    return found == settings_.presets.end() ? nullptr : &*found;
+}
+
+Preset Controller::present() {
+    Preset look;
+    static_cast<Appearance&>(look) = settings_;
+    look.options = lookOf(backend_.options());
+    look.dialogFont = toUtf8(backend_.dialogFont().value_or(L""));
+    return look;
+}
+
+/// Keeps the look on display before a preset takes its place. One that is a preset itself can come back anyway.
+void Controller::keepLook() {
+    Preset look = present();
+    const auto same = [&look](const Preset& preset) { return sameLook(preset, look); };
+    if (std::none_of(settings_.presets.begin(), settings_.presets.end(), same)) {
+        look.name = settings_.preset;
+        settings_.before = std::move(look);
+        saveSettings();
+    }
+}
+
+/// Changes everything at once. Returns false if the theme does not exist any more, so that the last one stays.
+bool Controller::adopt(const Preset& look) {
+    if (isNotepadTheme(look.theme)) {
+        loadNotepadThemes();
+    }
+    if (!look.theme.empty()) {
+        use(look.theme);
+    } else if (!look.freshLook) {
+        if (colorsReplaced()) {
+            useOriginal(false);
+        }
+    } else if (!freshLookInUse()) {
+        useFreshLook();
+    }
+    setOptions(look.options, look.dialogFont);
+    change([&look](Settings& settings) {
+        Appearance next = look;
+        next.theme = settings.theme;
+        next.freshLook = settings.freshLook;
+        static_cast<Appearance&>(settings) = next;
+        settings.preset = look.name;
+    });
+    return look.theme.empty() || library_.find(look.theme) != nullptr;
+}
+
+void Controller::usePreset(const std::string& name) {
+    const Preset* found = findPreset(name);
+    if (found == nullptr) {
+        return;
+    }
+    const Preset preset = *found; // stays the same, whatever happens to the list
+    keepLook();
+    if (adopt(preset)) {
+        say(inQuotes(name) + L" is in use.");
+    } else {
+        say(L"The theme of " + inQuotes(name) + L" is gone. Everything else of it is in use.", true);
+    }
+}
+
+void Controller::useNextPreset() {
+    const auto& presets = settings_.presets;
+    auto next = placeOf(presets, settings_.preset);
+    if (next == presets.end() || ++next == presets.end()) {
+        next = presets.begin();
+    }
+    if (next != presets.end()) {
+        usePreset(std::string(next->name));
+    }
+}
+
+void Controller::savePreset(const std::string& name) {
+    Preset preset = present();
+    preset.name = trimmed(name);
+    if (preset.name.empty()) {
+        return;
+    }
+    settings_.preset = preset.name;
+    auto& presets = settings_.presets;
+    if (const auto same = placeOf(presets, preset.name); same != presets.end()) {
+        say(inQuotes(preset.name) + L" has the present look now.");
+        *same = std::move(preset);
+    } else {
+        say(inQuotes(preset.name) + L" is saved.");
+        presets.push_back(std::move(preset));
+    }
+    saveSettings();
+}
+
+bool Controller::renamePreset(const std::string& name, const std::string& wanted) {
+    const std::string next = trimmed(wanted);
+    const auto preset = placeOf(settings_.presets, name);
+    if (preset == settings_.presets.end() || next.empty() || next == name) {
+        return true;
+    }
+    if (findPreset(next) != nullptr) {
+        say(L"There is another preset called " + inQuotes(next) + L".", true);
+        return false;
+    }
+    preset->name = next;
+    replacePresetNames(settings_, {{name, next}});
+    saveSettings();
+    return true;
+}
+
+void Controller::removePreset(const std::string& name) {
+    if (std::erase_if(settings_.presets, [&name](const Preset& preset) { return preset.name == name; }) == 0) {
+        return;
+    }
+    say(inQuotes(name) + L" is deleted.");
+    replacePresetNames(settings_, {{name, ""}});
+    saveSettings();
+}
+
+void Controller::movePresetToFront(const std::string& name) {
+    auto& presets = settings_.presets;
+    if (const auto found = placeOf(presets, name); found != presets.end()) {
+        std::rotate(presets.begin(), found, found + 1);
+        saveSettings();
+    }
+}
+
+std::string Controller::freePresetName(const std::string& name) const {
+    return freeName(name, settings_.presets);
+}
+
+void Controller::useLookBefore() {
+    if (!settings_.before) {
+        return;
+    }
+    const Preset look = *std::exchange(settings_.before, std::nullopt);
+    keepLook();
+    if (adopt(look)) {
+        say(L"The look from before is back.");
+    } else {
+        say(L"The theme from before is gone. Everything else is back.", true);
+    }
+}
+
+bool Controller::exportPreset(const std::string& name, const std::filesystem::path& file) {
+    const Preset* preset = findPreset(name);
+    if (preset == nullptr) {
+        return false;
+    }
+    SharedPreset shared{*preset, {}};
+    if (const Theme* theme = library_.find(preset->theme); theme != nullptr && theme->origin == Theme::Origin::User) {
+        shared.themes.push_back(*theme);
+    }
+    const bool written = writeFile(file, serializePreset(shared));
+    say(written ? inQuotes(name) + L" is exported." : L"The preset could not be saved there.", !written);
+    return written;
+}
+
+/// Adds a preset from a file to the user's own and uses it.
+void Controller::usePreset(SharedPreset shared) {
+    const auto ids = addThemes(std::move(shared.themes));
+    if (!ids) {
+        return;
+    }
+    follow(shared.preset.theme, *ids);
+    const std::string name = shared.preset.name;
+    const auto names = merge(settings_.presets, {std::move(shared.preset)}, sameLook);
+    saveSettings();
+    usePreset(names.at(name));
+}
+
+// ---- Settings as a file --------------------------------------------------------------------------------------------
+
 bool Controller::exportSettings(const std::filesystem::path& file) {
     Backup backup{settings_, backend_.options(), toUtf8(backend_.dialogFont().value_or(L"")), {}};
     std::copy_if(library_.themes().begin(), library_.themes().end(), std::back_inserter(backup.themes),
@@ -799,14 +1096,11 @@ bool Controller::exportSettings(const std::filesystem::path& file) {
     return written;
 }
 
-/// Takes over settings from a file. Themes, layouts and favorites of the user stay beside the new ones.
-void Controller::useBackup(Backup backup) {
-    flush();
-    Settings& next = backup.settings;
-
-    std::map<std::string, std::string> ids; // of the themes, in the file and here
+/// Adds the themes of a file to the user's own. Returns their ids in the file and here, or nothing if that failed.
+std::optional<std::map<std::string, std::string>> Controller::addThemes(std::vector<Theme> themes) {
+    Names ids;
     const std::vector<Theme> present = library_.themes();
-    for (auto& theme : backup.themes) {
+    for (auto& theme : themes) {
         const std::string id = std::exchange(theme.id, {}); // without one, the library treats it as new
         const auto same = std::find_if(present.begin(), present.end(), [&theme](Theme other) {
             other.name = theme.name;
@@ -815,46 +1109,45 @@ void Controller::useBackup(Backup backup) {
         ids[id] = same != present.end() ? same->id : library_.save(std::move(theme));
         if (ids[id].empty()) {
             say(L"The themes of this file could not be saved.", true);
-            return;
+            return std::nullopt;
         }
     }
-    replaceThemeIds(next, ids);
+    return ids;
+}
+
+/// Takes over settings from a file. Themes, layouts, presets and favorites of the user stay beside the new ones.
+void Controller::useBackup(Backup backup) {
+    flush();
+    Settings& next = backup.settings;
+    const auto ids = addThemes(std::move(backup.themes));
+    if (!ids) {
+        return;
+    }
+    replaceThemeIds(next, *ids);
     for (const auto& id : settings_.favorites) {
         if (std::find(next.favorites.begin(), next.favorites.end(), id) == next.favorites.end()) {
             next.favorites.push_back(id);
         }
     }
-    std::vector<Layout> layouts = settings_.layouts;
-    for (auto& layout : next.layouts) {
-        const auto same = [&layout](const Layout& other) {
-            return other.frame == layout.frame && other.options == layout.options;
-        };
-        if (std::any_of(settings_.layouts.begin(), settings_.layouts.end(), same)) {
-            continue;
-        }
-        const std::string name = layout.name;
-        const auto taken = [&layout](const Layout& other) { return other.name == layout.name; };
-        for (int number = 2; std::any_of(layouts.begin(), layouts.end(), taken); ++number) {
-            layout.name = name + " " + std::to_string(number);
-        }
-        layouts.push_back(std::move(layout));
-    }
+    auto layouts = settings_.layouts;
+    (void)merge(layouts, std::move(next.layouts), [](const Layout& one, const Layout& other) {
+        return one.frame == other.frame && one.options == other.options;
+    });
     next.layouts = std::move(layouts);
+    auto presets = settings_.presets;
+    replacePresetNames(next, merge(presets, std::move(next.presets), sameLook));
+    next.presets = std::move(presets);
 
     if (usesNotepadThemes(next)) {
         loadNotepadThemes();
     }
     const bool missing = !next.theme.empty() && library_.find(next.theme) == nullptr;
-    use(next.theme); // comes first, because some options belong to the mode in use
-    captureOriginal(false);
-    chosen(backup.options);
-    backend_.setOptions(backup.options);
-    if (!backup.dialogFont.empty()) {
-        settings_.setAside.erase("dialogFont");
-        (void)backend_.setDialogFont(fromUtf8(backup.dialogFont));
-    }
+    use(next.theme);
+    setOptions(backup.options, backup.dialogFont);
     change([&next](Settings& settings) {
         next.theme = settings.theme;
+        next.preset = settings.preset;
+        next.before = settings.before;
         next.original = settings.original;
         next.freshLook = settings.freshLook;
         next.setAside = settings.setAside;
@@ -870,6 +1163,12 @@ void Controller::useBackup(Backup backup) {
 
 std::optional<Controller::Message> Controller::takeMessage() {
     return std::exchange(message_, std::nullopt);
+}
+
+void Controller::forgetNews() {
+    if (message_ && !message_->problem) {
+        message_.reset();
+    }
 }
 
 void Controller::say(std::wstring text, bool problem) {

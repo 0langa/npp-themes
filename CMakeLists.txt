@@ -102,6 +102,7 @@ add_library(NppThemes SHARED
     src/plugin/App.cpp
     src/plugin/NppBackend.cpp
     src/plugin/PluginMain.cpp
+    src/plugin/PresetMenu.cpp
     src/plugin/StartGuard.cpp
 )
 nppthemes_target(NppThemes)

@@ -157,6 +157,81 @@ void readFrame(const Json& object, FrameOptions& frame) {
             {"titleText", nameOf(titleTextNames, frame.titleText)}};
 }
 
+void readAppearance(const Reader& reader, Appearance& look) {
+    reader.read("theme", look.theme);
+    reader.read("freshLook", look.freshLook);
+    const Reader accent(reader.child("accent"));
+    accent.read("source", accentNames, look.accent.source);
+    accent.read("color", look.accent.own);
+    reader.read("toolbarIcons", iconNames, look.toolbarIcons);
+    readFrame(reader.child("window"), look.frame);
+    const Reader words(reader.child("text"));
+    words.read("font", look.text.fontFamily);
+    words.read("size", look.text.fontSize, 0, 72);
+    words.read("boldKeywords", choiceNames, look.text.boldKeywords);
+    words.read("italicComments", choiceNames, look.text.italicComments);
+    reader.read("lineSpacing", look.lineSpacing, 0, 30);
+    reader.read("adaptOwnLanguages", look.adaptOwnLanguages);
+}
+
+void writeAppearance(Json& document, const Appearance& look) {
+    document["theme"] = look.theme;
+    document["freshLook"] = look.freshLook;
+    document["accent"] = {{"source", nameOf(accentNames, look.accent.source)}, {"color", toHex(look.accent.own)}};
+    document["toolbarIcons"] = nameOf(iconNames, look.toolbarIcons);
+    document["window"] = writeFrame(look.frame);
+    document["text"] = {{"font", look.text.fontFamily},
+                        {"size", look.text.fontSize},
+                        {"boldKeywords", nameOf(choiceNames, look.text.boldKeywords)},
+                        {"italicComments", nameOf(choiceNames, look.text.italicComments)}};
+    document["lineSpacing"] = look.lineSpacing;
+    document["adaptOwnLanguages"] = look.adaptOwnLanguages;
+}
+
+[[nodiscard]] Preset readPreset(const Json& object) {
+    Preset preset;
+    const Reader reader(object);
+    reader.read("name", preset.name);
+    readAppearance(reader, preset);
+    reader.read("options", preset.options);
+    reader.read("dialogFont", preset.dialogFont);
+    return preset;
+}
+
+[[nodiscard]] Json writePreset(const Preset& preset) {
+    Json object{{"name", preset.name}};
+    writeAppearance(object, preset);
+    object["options"] = preset.options;
+    object["dialogFont"] = preset.dialogFont;
+    return object;
+}
+
+[[nodiscard]] std::vector<Theme> readThemes(const Json& object) {
+    std::vector<Theme> themes;
+    for (const auto& [id, entry] : object.items()) {
+        try {
+            Theme theme = parseTheme(entry.dump());
+            theme.id = id;
+            themes.push_back(std::move(theme));
+        } catch (const std::exception&) {
+            continue; // the others may be fine
+        }
+    }
+    return themes;
+}
+
+[[nodiscard]] Json writeThemes(const std::vector<Theme>& themes) {
+    Json object = Json::object();
+    for (const auto& theme : themes) {
+        object[theme.id] = Json::parse(serializeTheme(theme));
+    }
+    return object;
+}
+
+[[nodiscard]] std::string written(const Json& document) {
+    return document.dump(2, ' ', false, Json::error_handler_t::replace) + "\n";
+}
+
 [[nodiscard]] std::string timeText(int minutes) {
     std::string text = "00:00";
     text[0] = static_cast<char>('0' + minutes / 600);
@@ -178,6 +253,15 @@ bool Automation::wantsDark(bool windowsIsDark, int minutes) const {
     return minutes >= nightStart && minutes < dayStart;
 }
 
+bool sameLook(const Preset& one, const Preset& other) {
+    return static_cast<const Appearance&>(one) == other &&
+           (one.dialogFont == other.dialogFont || one.dialogFont.empty() || other.dialogFont.empty()) &&
+           std::all_of(one.options.begin(), one.options.end(), [&other](const auto& option) {
+               const auto found = other.options.find(option.first);
+               return found == other.options.end() || found->second == option.second;
+           });
+}
+
 Settings parseSettings(std::string_view text) {
     const Json document = Json::parse(text, nullptr, false, true);
     if (document.is_discarded() || !document.is_object()) {
@@ -185,33 +269,21 @@ Settings parseSettings(std::string_view text) {
     }
     Settings settings;
     const Reader reader(document);
-    reader.read("theme", settings.theme);
-    reader.read("toolbarIcons", iconNames, settings.toolbarIcons);
-    reader.read("lineSpacing", settings.lineSpacing, 0, 30);
-    reader.read("adaptOwnLanguages", settings.adaptOwnLanguages);
+    readAppearance(reader, settings);
     reader.read("favorites", settings.favorites);
+    reader.read("preset", settings.preset);
     reader.read("original", settings.original);
-    reader.read("freshLook", settings.freshLook);
     reader.read("setAside", settings.setAside);
     reader.read("welcomed", settings.welcomed);
-    readFrame(reader.child("window"), settings.frame);
 
     const Reader automation(reader.child("automation"));
     automation.read("mode", modeNames, settings.automation.mode);
     automation.read("light", settings.automation.lightTheme);
     automation.read("dark", settings.automation.darkTheme);
+    automation.read("lightPreset", settings.automation.lightPreset);
+    automation.read("darkPreset", settings.automation.darkPreset);
     automation.readTime("dayStart", settings.automation.dayStart);
     automation.readTime("nightStart", settings.automation.nightStart);
-
-    const Reader accent(reader.child("accent"));
-    accent.read("source", accentNames, settings.accent.source);
-    accent.read("color", settings.accent.own);
-
-    const Reader words(reader.child("text"));
-    words.read("font", settings.text.fontFamily);
-    words.read("size", settings.text.fontSize, 0, 72);
-    words.read("boldKeywords", choiceNames, settings.text.boldKeywords);
-    words.read("italicComments", choiceNames, settings.text.italicComments);
 
     if (const auto* layouts = reader.find("layouts"); layouts != nullptr && layouts->is_array()) {
         for (const auto& entry : *layouts) {
@@ -228,39 +300,54 @@ Settings parseSettings(std::string_view text) {
             }
         }
     }
+    if (const auto* presets = reader.find("presets"); presets != nullptr && presets->is_array()) {
+        for (const auto& entry : *presets) {
+            if (!entry.is_object()) {
+                continue;
+            }
+            Preset preset = readPreset(entry);
+            const auto taken = [&preset](const Preset& other) { return other.name == preset.name; };
+            if (!preset.name.empty() && std::none_of(settings.presets.begin(), settings.presets.end(), taken)) {
+                settings.presets.push_back(std::move(preset));
+            }
+        }
+    }
+    if (const auto* before = reader.find("before"); before != nullptr && before->is_object()) {
+        settings.before = readPreset(*before);
+    }
     return settings;
 }
 
 std::string serializeSettings(const Settings& settings) {
     Json document;
     document["version"] = 1;
-    document["theme"] = settings.theme;
+    writeAppearance(document, settings);
     document["automation"] = {{"mode", nameOf(modeNames, settings.automation.mode)},
                               {"light", settings.automation.lightTheme},
                               {"dark", settings.automation.darkTheme},
+                              {"lightPreset", settings.automation.lightPreset},
+                              {"darkPreset", settings.automation.darkPreset},
                               {"dayStart", timeText(settings.automation.dayStart)},
                               {"nightStart", timeText(settings.automation.nightStart)}};
-    document["accent"] = {{"source", nameOf(accentNames, settings.accent.source)},
-                          {"color", toHex(settings.accent.own)}};
-    document["toolbarIcons"] = nameOf(iconNames, settings.toolbarIcons);
-    document["window"] = writeFrame(settings.frame);
-    document["text"] = {{"font", settings.text.fontFamily},
-                        {"size", settings.text.fontSize},
-                        {"boldKeywords", nameOf(choiceNames, settings.text.boldKeywords)},
-                        {"italicComments", nameOf(choiceNames, settings.text.italicComments)}};
-    document["lineSpacing"] = settings.lineSpacing;
-    document["adaptOwnLanguages"] = settings.adaptOwnLanguages;
     document["favorites"] = settings.favorites;
     Json layouts = Json::array();
     for (const auto& layout : settings.layouts) {
         layouts.push_back({{"name", layout.name}, {"window", writeFrame(layout.frame)}, {"options", layout.options}});
     }
     document["layouts"] = std::move(layouts);
+    Json presets = Json::array();
+    for (const auto& preset : settings.presets) {
+        presets.push_back(writePreset(preset));
+    }
+    document["presets"] = std::move(presets);
+    document["preset"] = settings.preset;
+    if (settings.before) {
+        document["before"] = writePreset(*settings.before);
+    }
     document["original"] = settings.original;
-    document["freshLook"] = settings.freshLook;
     document["setAside"] = settings.setAside;
     document["welcomed"] = settings.welcomed;
-    return document.dump(2, ' ', false, Json::error_handler_t::replace) + "\n";
+    return written(document);
 }
 
 std::optional<Backup> parseBackup(std::string_view text) {
@@ -273,31 +360,33 @@ std::optional<Backup> parseBackup(std::string_view text) {
     const Reader reader(document);
     reader.read("options", backup.options);
     reader.read("dialogFont", backup.dialogFont);
-    for (const auto& [id, entry] : reader.child("themes").items()) {
-        try {
-            Theme theme = parseTheme(entry.dump());
-            theme.id = id;
-            backup.themes.push_back(std::move(theme));
-        } catch (const std::exception&) {
-            continue; // the others may be fine
-        }
-    }
+    backup.themes = readThemes(reader.child("themes"));
     return backup;
 }
 
 std::string serializeBackup(const Backup& backup) {
     Json document = Json::parse(serializeSettings(backup.settings));
-    for (const char* name : {"original", "freshLook", "setAside", "welcomed"}) {
+    for (const char* name : {"original", "freshLook", "setAside", "welcomed", "preset", "before"}) {
         document.erase(name); // these belong to this computer
     }
     document["options"] = backup.options;
     document["dialogFont"] = backup.dialogFont;
-    Json themes = Json::object();
-    for (const auto& theme : backup.themes) {
-        themes[theme.id] = Json::parse(serializeTheme(theme));
+    document["themes"] = writeThemes(backup.themes);
+    return written(document);
+}
+
+std::optional<SharedPreset> parsePreset(std::string_view text) {
+    const Json document = Json::parse(text, nullptr, false, true);
+    if (!document.is_object()) {
+        return std::nullopt;
     }
-    document["themes"] = std::move(themes);
-    return document.dump(2, ' ', false, Json::error_handler_t::replace) + "\n";
+    const Reader reader(document);
+    SharedPreset shared{readPreset(reader.child("preset")), readThemes(reader.child("themes"))};
+    return shared.preset.name.empty() ? std::nullopt : std::optional(std::move(shared));
+}
+
+std::string serializePreset(const SharedPreset& shared) {
+    return written({{"version", 1}, {"preset", writePreset(shared.preset)}, {"themes", writeThemes(shared.themes)}});
 }
 
 } // namespace nppthemes

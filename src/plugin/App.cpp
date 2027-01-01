@@ -2,6 +2,7 @@
 
 #include <array>
 #include <chrono>
+#include <utility>
 
 #include <commctrl.h>
 
@@ -11,13 +12,19 @@
 namespace nppthemes {
 namespace {
 
+constexpr int presetCommands = 9;
+
+// Notepad++ remembers the keys of a command by its place in this list, so new ones go to the end after a release.
 enum Command {
     openCommand,
     firstSeparator,
     nextCommand,
     previousCommand,
     brightnessCommand,
-    secondSeparator,
+    presetsCommand,
+    nextPresetCommand,
+    firstPresetCommand,
+    secondSeparator = firstPresetCommand + presetCommands,
     mergeCommand,
     freshCommand,
     commandCount
@@ -33,10 +40,25 @@ std::array<FuncItem, commandCount> commandTable{};
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-void setCommand(Command index, const wchar_t* name, PFUNCPLUGINCMD function) {
+void setCommand(std::size_t index, const wchar_t* name, PFUNCPLUGINCMD function) {
     auto& entry = commandTable[index];
     ::wcscpy_s(entry._itemName, name);
     entry._pFunc = function;
+}
+
+/// A command has no arguments, so each preset needs a function of its own.
+template <std::size_t... index> void setPresetCommands(std::index_sequence<index...>) {
+    (setCommand(firstPresetCommand + index, (L"Preset " + std::to_wstring(index + 1)).c_str(),
+                [] { app().usePreset(index); }),
+     ...);
+}
+
+[[nodiscard]] PresetMenu::Commands presetMenuCommands() {
+    static std::array<int, presetCommands> presets{};
+    for (std::size_t i = 0; i < presets.size(); ++i) {
+        presets[i] = commandTable[firstPresetCommand + i]._cmdID;
+    }
+    return {presets, commandTable[nextPresetCommand]._cmdID, commandTable[presetsCommand]._cmdID};
 }
 
 } // namespace
@@ -58,6 +80,9 @@ void App::attach(const NppData& data) {
     setCommand(nextCommand, L"Next theme", [] { app().nextTheme(); });
     setCommand(previousCommand, L"Previous theme", [] { app().previousTheme(); });
     setCommand(brightnessCommand, L"Switch between light and dark", [] { app().switchBrightness(); });
+    setCommand(presetsCommand, L"Save or manage presets\u2026", [] { app().openPresets(); });
+    setCommand(nextPresetCommand, L"Next preset", [] { app().nextPreset(); });
+    setPresetCommands(std::make_index_sequence<presetCommands>{});
     setCommand(secondSeparator, L"-", nullptr);
     setCommand(mergeCommand, L"Merge the title bar with the menu", [] { app().toggleMergedTitleBar(); });
     setCommand(freshCommand, L"Notepad++\u2019s own look", [] { app().useFreshLook(); });
@@ -76,6 +101,9 @@ LRESULT CALLBACK App::onMainWindow(HWND window, UINT message, WPARAM wParam, LPA
         if (lParam == 0 && app().window_) { // shown or hidden by itself, as for the notification area
             app().window_->followOwner(shown);
         }
+    } else if (message == WM_INITMENUPOPUP && app().presetMenu_.is(reinterpret_cast<HMENU>(wParam)) &&
+               app().controller_) {
+        app().presetMenu_.fill(app().host_, presetMenuCommands(), app().controller_->settings());
     }
     return ::DefSubclassProc(window, message, wParam, lParam);
 }
@@ -158,6 +186,8 @@ void App::ready() {
     backend_.documentChanged();
     startedAt_ = secondsNow();
     timer_ = ::SetTimer(nullptr, 0, timerInterval, onTimer);
+    presetMenu_.create(host_, presetMenuCommands(), commandTable[brightnessCommand]._cmdID);
+    presetMenu_.fill(host_, presetMenuCommands(), controller_->settings());
     updateMenu();
     // Notepad++ can start in the notification area. The welcome waits for a start that is seen.
     if (!controller_->settings().welcomed && ::IsWindowVisible(host_.window()) != FALSE) {
@@ -198,7 +228,12 @@ void App::onTimer(HWND, UINT, UINT_PTR, DWORD) {
 
 /// Carries out what the controller has put off, for changes that do not come from the window.
 void App::settle() {
-    (void)controller_->tick(secondsNow(), false);
+    if (controller_->tick(secondsNow(), false)) {
+        (void)controller_->tick(secondsNow(), false); // it was time for another theme or preset
+    }
+    if (!window_ || !window_->visible()) {
+        controller_->forgetNews();
+    }
     updateMenu();
     if (window_) {
         window_->refresh();
@@ -256,6 +291,29 @@ void App::previousTheme() {
 void App::switchBrightness() {
     if (controller_) {
         controller_->switchBrightness();
+        settle();
+    }
+}
+
+void App::openPresets() {
+    openWindow();
+    if (window_) {
+        window_->pages().show(Page::Presets);
+        window_->pages().search({});
+        window_->refresh();
+    }
+}
+
+void App::nextPreset() {
+    if (controller_) {
+        controller_->useNextPreset();
+        settle();
+    }
+}
+
+void App::usePreset(std::size_t index) {
+    if (controller_ && index < controller_->settings().presets.size()) {
+        controller_->usePreset(std::string(controller_->settings().presets[index].name));
         settle();
     }
 }

@@ -55,6 +55,8 @@ struct NativeOption {
 
 [[nodiscard]] std::span<const NativeOption> nativeOptions();
 [[nodiscard]] const NativeOption* findNativeOption(std::string_view id);
+/// Whether an option is about what Notepad++ does rather than how it looks. Layouts and presets leave those alone.
+[[nodiscard]] bool isHabit(std::string_view id);
 
 /// The name of an option in a captured look: "option.tabs.compact", or "dark.option.toolbar.icons" if there is a value
 /// for each mode.

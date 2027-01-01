@@ -24,6 +24,21 @@ The buttons at the top work with the theme in use:
 
 *Notepad++'s own look*, the first card, makes Notepad++ look as freshly installed: colors, toolbar, tabs, margins and all other options of this window. The layout you had comes back with the next theme. How to return to the way it was before the plugin is under [Going back](#going-back).
 
+## Presets
+
+![The page Presets with the looks Work, Night and Presentation](images/presets.png)
+
+A preset keeps a whole look under one name: theme, accent color, window, toolbar, tabs, margins and fonts. *Save the present look…* makes one, and a click on its card brings all of it back.
+
+- What you change afterwards does not touch the preset. A line at the top offers to save the changes in it, a click on the card takes them back.
+- If a preset replaces a look that is not saved in any, *Bring it back* returns to that one.
+- A preset goes with its theme. If you change a color of the theme, the preset has the new color too.
+- Options that are about what Notepad++ does stay as they are, such as closing a tab with a double-click or previews of documents.
+- The **three dots** on a card rename the preset, move it to the front, export or delete it, or use it during the day or at night.
+- *Import…* reads a preset that someone has exported. If its theme is their own, it comes along.
+
+The Plugins menu lists the first nine presets, and each of these places can have a [key](#keyboard-shortcuts).
+
 ## Colors
 
 ![The page Colors with a sample, sliders and all colors of a theme](images/color-editor.png)
@@ -46,7 +61,7 @@ User-defined languages come with fixed colors that rarely suit a theme. *Fit the
 
 ## Window
 
-*Layouts* arrange the window in one click. Save your own by entering a name.
+*Layouts* arrange the window in one click. Save your own by entering a name. A layout leaves colors and fonts alone, a [preset](#presets) has them too.
 
 *Merged with the menu* puts title, menu and window buttons into one row:
 
@@ -60,9 +75,11 @@ Right-to-left languages keep the normal title bar.
 
 Switches between a light and a dark theme with Windows or at times you set. A theme you pick in between stays until the next switch.
 
+Your [presets](#presets) are in the same two lists. With one of them, fonts and layout change along with the colors.
+
 ## Keyboard shortcuts
 
-The plugin sets none, so that it never collides with yours. Give its commands keys under *Settings > Shortcut Mapper > Plugin commands*.
+The plugin sets none, so that it never collides with yours. Give its commands keys under *Settings > Shortcut Mapper > Plugin commands*. There, *Preset 1* to *Preset 9* stand for the first presets in the order of their page.
 
 ## Going back
 
@@ -85,13 +102,13 @@ If Notepad++ should end unexpectedly right after two starts in a row, the plugin
 
 Your own styles in `stylers.xml` stay as they are. *Open the folder* on the page *Backup and about* takes you to the first two.
 
-To take everything to another computer, use *Save…* on the same page. It puts all settings, your own themes and your layouts into one file. *Load…* reads it there. Themes and layouts that are already on that computer stay, the other settings are replaced.
+To take everything to another computer, use *Save…* on the same page. It puts all settings, your own themes, your presets and your layouts into one file. *Load…* reads it there. Themes, presets and layouts that are already on that computer stay, the other settings are replaced.
 
 ## Good to know
 
 - Notepad++ runs in its dark mode while a theme is in use, for light themes too. Only there it lets its window be colored.
 - Choosing other colors under *Preferences > Dark Mode* turns the theme off. Your choice wins.
-- Changes in the Style Configurator go into `NppThemes.xml`. File extensions, your own keywords and the font survive a theme change, colors do not. Use the Colors page for those.
+- Changes in the Style Configurator go into `NppThemes.xml`. File extensions, your own keywords and the font survive a theme change, colors do not. Use the Colors page for those. Changes that you have not saved there are saved before another theme is used.
 - With a high contrast theme in Windows, the plugin leaves the window alone.
 - On Windows 10, the normal title bar can be dark or light but not colored. The merged one is colored everywhere.
 - A few options need a newer Notepad++. They only appear where they exist.

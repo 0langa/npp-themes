@@ -17,8 +17,9 @@ A [Notepad++](https://notepad-plus-plus.org) plugin that brings dark mode and cu
 - **Scroll bars** in theme colors that show where bookmarks, changes and found words are.
 - **All look options in one window**: 62 settings from all over Notepad++, plus font, line spacing, window corners, opacity and more. Searchable, and applied as you click.
 - **Layouts** from Classic to Focus, and your own.
-- **Light and dark by themselves**, following Windows or the clock.
-- **Everything in one file**, to take your settings, themes and layouts to another computer.
+- **Presets** keep a whole look under one name: theme, layout and fonts. Change from Work to Night with one click or a key.
+- **Light and dark by themselves**, following Windows or the clock, with a theme or a preset for each.
+- **Everything in one file**, to take your settings, themes, presets and layouts to another computer.
 - **Ways back.** One click makes Notepad++ look freshly installed, another one brings back everything as it was before the plugin.
 
 ![Four more themes: Paper, Catppuccin Mocha, SynthWave '84 and Solarized Light](docs/images/more-themes.png)

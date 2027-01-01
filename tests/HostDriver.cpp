@@ -5,6 +5,7 @@
 //   place <x> <y> <width> <height>   moves the main window without activating it
 //   wait <milliseconds>
 //   run <text>                       chooses the command of NppThemes whose name contains the text
+//   commands <menu>                  writes the entries of a submenu in the plugin's menu to the log
 //   command <id>                     chooses a command of Notepad++
 //   open <file>                      opens a file
 //   editor <message> <number> <number>   sends a message to the text area in use and writes the answer to the log
@@ -19,6 +20,7 @@
 //   focus                            writes the class of the window with the keyboard focus to the log
 //   press <name>                     presses a button, card, option or page of the theme window by its name, the way
 //                                    a screen reader does
+//   chosen                           writes the names of all cards, options and pages in use to the log
 //   picture <main|menu|themes|dialog> <file>   lets the window draw itself into a file
 //   screen <main|menu|themes|dialog> <file>    copies what is on the screen
 //   menubar                          writes the names in the menu bar to the log
@@ -255,6 +257,37 @@ LONG CALLBACK onException(EXCEPTION_POINTERS* exception) {
 }
 
 /// Finds a command of NppThemes in the Plugins menu.
+/// The menu of the plugin, or the one of that name in it. Both have been filled in as if they were opened.
+[[nodiscard]] HMENU pluginMenu(HMENU menu, std::wstring_view wanted) {
+    for (int i = 0; i < ::GetMenuItemCount(menu); ++i) {
+        wchar_t label[256]{};
+        ::GetMenuStringW(menu, static_cast<UINT>(i), label, 256, MF_BYPOSITION);
+        const HMENU sub = ::GetSubMenu(menu, i);
+        if (sub != nullptr && withoutAccessKey(label) == wanted) {
+            host.send(WM_INITMENUPOPUP, reinterpret_cast<WPARAM>(sub));
+            host.send(WM_UNINITMENUPOPUP, reinterpret_cast<WPARAM>(sub));
+            return sub;
+        }
+        if (const HMENU found = sub != nullptr ? pluginMenu(sub, wanted) : nullptr) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+void writeCommands(const std::wstring& menu) {
+    const HMENU plugin = pluginMenu(host.mainMenu(), NPP_THEMES_NAME);
+    const HMENU found = menu.empty() ? plugin : pluginMenu(plugin, menu);
+    std::string text;
+    for (int i = 0; i < ::GetMenuItemCount(found); ++i) {
+        wchar_t label[256]{};
+        ::GetMenuStringW(found, static_cast<UINT>(i), label, 256, MF_BYPOSITION);
+        const bool on = (::GetMenuState(found, static_cast<UINT>(i), MF_BYPOSITION) & MF_CHECKED) != 0;
+        text += (i == 0 ? "" : "|") + std::string(on ? "*" : "") + toUtf8(label);
+    }
+    note("commands " + text);
+}
+
 [[nodiscard]] UINT findCommand(HMENU menu, const std::wstring& text, bool inside) {
     for (int i = 0; i < ::GetMenuItemCount(menu); ++i) {
         wchar_t label[256]{};
@@ -367,6 +400,43 @@ void pressWidget(HWND window, std::wstring name) {
     pressing = false;
 }
 
+/// Lists what is in use in the theme window.
+void readChosen(HWND window) {
+    using Microsoft::WRL::ComPtr;
+    std::string names;
+    if (SUCCEEDED(::CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+        {
+            ComPtr<IUIAutomation> automation;
+            ComPtr<IUIAutomationElement> root;
+            ComPtr<IUIAutomationCondition> condition;
+            ComPtr<IUIAutomationElementArray> all;
+            VARIANT yes{};
+            yes.vt = VT_BOOL;
+            yes.boolVal = VARIANT_TRUE;
+            int count = 0;
+            if (SUCCEEDED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                             IID_PPV_ARGS(&automation))) &&
+                SUCCEEDED(automation->ElementFromHandle(window, &root)) &&
+                SUCCEEDED(
+                    automation->CreatePropertyCondition(UIA_SelectionItemIsSelectedPropertyId, yes, &condition)) &&
+                SUCCEEDED(root->FindAll(TreeScope_Descendants, condition.Get(), &all)) && all) {
+                all->get_Length(&count);
+            }
+            for (int i = 0; i < count; ++i) {
+                ComPtr<IUIAutomationElement> element;
+                BSTR text = nullptr;
+                all->GetElement(i, &element);
+                element->get_CurrentName(&text);
+                names += (names.empty() ? "" : "|") + toUtf8(text != nullptr ? text : L"");
+                ::SysFreeString(text);
+            }
+        }
+        ::CoUninitialize();
+    }
+    note("chosen " + names);
+    pressing = false;
+}
+
 /// Lists what the merged title bar offers to screen readers, or presses the entry of that name.
 void readStrip(HWND window, std::wstring name) {
     using Microsoft::WRL::ComPtr;
@@ -456,11 +526,10 @@ void releaseKeys() {
 }
 
 /// Key presses take the usual way through Notepad++'s message loop, where its shortcuts are looked up.
-void pressKey(char letter, bool control) {
+void pressKey(WPARAM key, bool control) {
     std::array<BYTE, 256> keys{};
     keys[VK_CONTROL] = keys[VK_LCONTROL] = control ? 0x80 : 0;
     ::SetKeyboardState(keys.data());
-    const WPARAM key = static_cast<WPARAM>(::toupper(letter));
     MSG message{::GetFocus(), WM_KEYDOWN, key, 1, 0, {}};
     ::PostMessageW(message.hwnd, message.message, message.wParam, message.lParam);
     ::PostMessageW(message.hwnd, WM_KEYUP, key, static_cast<LPARAM>(0xC0000001));
@@ -573,6 +642,9 @@ void step(const std::string& line) {
         pauseUntil = now() + time;
     } else if (action == "run") {
         const auto text = fromUtf8(rest());
+        if (const HMENU menu = pluginMenu(host.mainMenu(), NPP_THEMES_NAME)) {
+            (void)pluginMenu(menu, L"Presets");
+        }
         const UINT id = findCommand(host.mainMenu(), text, false);
         const double started = now();
         if (id == 0) {
@@ -581,6 +653,8 @@ void step(const std::string& line) {
             host.send(WM_COMMAND, id);
             note("ran " + toUtf8(text) + " in " + std::to_string(static_cast<int>(now() - started)) + " ms");
         }
+    } else if (action == "commands") {
+        writeCommands(fromUtf8(rest()));
     } else if (action == "command") {
         int id = 0;
         words >> id;
@@ -632,6 +706,9 @@ void step(const std::string& line) {
     } else if (action == "press") {
         pressing = true;
         std::thread(pressWidget, findWindow(L"NppThemesWindow"), fromUtf8(rest())).detach();
+    } else if (action == "chosen") {
+        pressing = true;
+        std::thread(readChosen, findWindow(L"NppThemesWindow")).detach();
     } else if (action == "strip" || action == "striprun") {
         HWND strip = nullptr;
         ::EnumChildWindows(
@@ -687,17 +764,17 @@ void step(const std::string& line) {
         // One key for each step, so that the loop can handle it before the next one.
         const auto text = line.substr(std::min<std::size_t>(line.size(), 5)); // with its spaces
         if (!text.empty()) {
-            pressKey(text[0], false);
+            pressKey(static_cast<WPARAM>(::toupper(text[0])), false);
             if (text.size() > 1) {
                 script.insert(script.begin() + static_cast<std::ptrdiff_t>(position), "type " + text.substr(1));
             }
         }
     } else if (action == "key") {
-        int key = 0;
+        WPARAM key = 0;
         words >> key;
-        pressKey(static_cast<char>(key), false);
+        pressKey(key, false);
     } else if (action == "chord") {
-        pressKey(rest()[0], true);
+        pressKey(static_cast<WPARAM>(::toupper(rest()[0])), true);
         script.insert(script.begin() + static_cast<std::ptrdiff_t>(position), "release");
     } else if (action == "release") {
         releaseKeys();

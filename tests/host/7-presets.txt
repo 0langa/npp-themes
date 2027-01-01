@@ -1,0 +1,105 @@
+# Three whole looks under names of their own, the first one without a theme, and one step from each to the next.
+place 40 40 1300 820
+wait 1000
+run Save or manage presets
+wait 2500
+press Save the present look…
+wait 400
+type plain
+wait 300
+key 13
+wait 800
+state
+look
+commands Presets
+press Themes
+wait 300
+press GitHub Light
+wait 800
+press Window
+wait 300
+press Layout Classic
+wait 800
+press Presets
+wait 300
+press Save the present look…
+wait 400
+type work
+wait 300
+key 13
+wait 800
+state
+look
+press Themes
+wait 300
+press Dracula
+wait 800
+press Window
+wait 300
+press Layout Minimal
+wait 800
+press Text area
+wait 300
+press Size
+wait 400
+type 14
+wait 400
+press 14 pt
+wait 800
+press Presets
+wait 300
+press Save the present look…
+wait 400
+type night
+wait 300
+key 13
+wait 800
+state
+look
+chosen
+commands Presets
+picture main 15-preset-night.png
+picture themes 16-presets.png
+run plain
+wait 1500
+state
+look
+chosen
+editor 2485 32 0
+picture main 17-preset-plain.png
+run Next preset
+wait 1500
+state
+look
+chosen
+picture main 18-preset-work.png
+run night
+wait 1500
+state
+look
+chosen
+editor 2485 32 0
+# Something else in between, and the way back to it.
+press Text area
+wait 300
+press Size
+wait 400
+type 10
+wait 400
+press 10 pt
+wait 800
+run work
+wait 1500
+press Presets
+wait 300
+press Bring it back
+wait 1500
+chosen
+editor 2485 32 0
+press Backup and about
+wait 300
+press Undo all
+wait 2000
+state
+look
+exit

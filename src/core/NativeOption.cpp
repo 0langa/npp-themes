@@ -356,6 +356,12 @@ const NativeOption* findNativeOption(std::string_view id) {
     return found == std::end(table) ? nullptr : found;
 }
 
+bool isHabit(std::string_view id) {
+    constexpr std::string_view habits[] = {"tabs.locked", "tabs.doubleClickCloses", "tabs.exitOnLast",
+                                           "dialogs.peekOnTab", "dialogs.peekOnMap"};
+    return std::find(std::begin(habits), std::end(habits), id) != std::end(habits);
+}
+
 std::string capturedName(const NativeOption& option, bool dark) {
     return std::string(!option.perMode ? "" : dark ? "dark." : "light.") + "option." + std::string(option.id);
 }

@@ -7,6 +7,7 @@
 #include "app/Controller.h"
 #include "host/Host.h"
 #include "plugin/NppBackend.h"
+#include "plugin/PresetMenu.h"
 #include "plugin/StartGuard.h"
 #include "ui/ThemeWindow.h"
 
@@ -27,6 +28,10 @@ class App {
     void nextTheme();
     void previousTheme();
     void switchBrightness();
+    void openPresets();
+    void nextPreset();
+    /// One of the first presets, in the order of the window.
+    void usePreset(std::size_t index);
     void toggleMergedTitleBar();
     void useFreshLook();
 
@@ -49,6 +54,7 @@ class App {
     std::unique_ptr<Controller> controller_;
     std::unique_ptr<ThemeWindow> window_;
     std::unique_ptr<StartGuard> guard_;
+    PresetMenu presetMenu_;
     UINT_PTR timer_{};
     double startedAt_{};
 };

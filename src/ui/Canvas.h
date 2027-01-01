@@ -145,6 +145,7 @@ inline constexpr wchar_t tabs = L'\uE7C4';
 inline constexpr wchar_t clock = L'\uE823';
 inline constexpr wchar_t info = L'\uE946';
 inline constexpr wchar_t gallery = L'\uE8B9';
+inline constexpr wchar_t layers = L'\uE81E';
 inline constexpr wchar_t import = L'\uE8B5';
 inline constexpr wchar_t exportFile = L'\uEDE1';
 inline constexpr wchar_t saveAs = L'\uE792';

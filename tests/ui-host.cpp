@@ -19,6 +19,29 @@
 #include "core/Files.h"
 #include "ui/ThemeWindow.h"
 
+namespace {
+
+/// Gives the page Presets something to show.
+void savePresets(nppthemes::Controller& controller) {
+    using namespace nppthemes;
+    const struct {
+        const char* name;
+        const char* theme;
+        std::size_t layout;
+        TextOptions text;
+    } looks[]{{"Work", "github-light", 0, {"Consolas", 11}},
+              {"Night", "tokyo-night", 1, {"Cascadia Mono", 12}},
+              {"Presentation", "paper", 4, {"Cascadia Mono", 20}}};
+    for (const auto& look : looks) {
+        controller.use(look.theme);
+        controller.useLayout(Controller::builtInLayouts()[look.layout]);
+        controller.change([&look](Settings& settings) { settings.text = look.text; });
+        controller.savePreset(look.name);
+    }
+}
+
+} // namespace
+
 int wmain(int count, wchar_t** values) {
     using namespace nppthemes;
     ::SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -43,6 +66,7 @@ int wmain(int count, wchar_t** values) {
     if (render) {
         const std::filesystem::path target = arguments[1];
         std::filesystem::create_directories(target);
+        savePresets(controller);
         controller.use(arguments.size() > 2 ? toUtf8(arguments[2]) : "modern-dark");
         const float scale = arguments.size() > 3 ? static_cast<float>(::_wtof(arguments[3].c_str())) : 1.0f;
         const auto width = static_cast<int>(1080 * scale);

@@ -67,7 +67,7 @@ TEST(the_way_back_restores_the_first_look) {
     Desk desk;
     const auto* toolbar = findNativeOption("toolbar.visible");
     CHECK(desk.editor.option(*toolbar) == 1);
-    desk.controller.useLayout(Controller::layoutPresets()[3]);
+    desk.controller.useLayout(Controller::builtInLayouts()[3]);
     CHECK(desk.editor.option(*toolbar) == 0);
     desk.controller.use("nord");
     desk.settle();
@@ -157,7 +157,7 @@ TEST(what_is_chosen_in_the_own_look_stays) {
 
     // A layout replaces what was set aside, and so do settings from a file.
     desk.controller.useFreshLook();
-    desk.controller.useLayout(Controller::layoutPresets()[0]);
+    desk.controller.useLayout(Controller::builtInLayouts()[0]);
     desk.controller.use("nord");
     CHECK(desk.editor.option(*statusBar) == 1);
     CHECK(desk.editor.option(*icons) == 2);
@@ -431,8 +431,8 @@ TEST(damaged_settings_are_set_aside) {
 }
 
 TEST(layouts_name_real_options) {
-    for (const auto& layout : Controller::layoutPresets()) {
-        CHECK(layout.options.size() == Controller::layoutPresets().front().options.size());
+    for (const auto& layout : Controller::builtInLayouts()) {
+        CHECK(layout.options.size() == Controller::builtInLayouts().front().options.size());
         for (const auto& [id, value] : layout.options) {
             const auto* option = findNativeOption(id);
             CHECK(option != nullptr && !option->needsRestart);
@@ -447,6 +447,296 @@ TEST(layouts_name_real_options) {
     CHECK(desk.controller.settings().layouts.empty());
 }
 
+// ---- Presets
+
+/// Two presets that differ in everything a preset can hold.
+void saveWorkAndNight(Desk& desk) {
+    desk.controller.use("github-light");
+    desk.controller.useLayout(Controller::builtInLayouts()[0]);
+    desk.controller.change([](Settings& s) { s.text.fontFamily = "Consolas"; });
+    desk.controller.setDialogFont(L"Segoe UI");
+    desk.controller.savePreset("Work");
+    desk.controller.use("dracula");
+    desk.controller.useLayout(Controller::builtInLayouts()[3]);
+    desk.controller.change([](Settings& s) {
+        s.accent = {AccentChoice::Source::Own, rgb(0xabcdef)};
+        s.toolbarIcons = ToolbarIcons::Whole;
+        s.frame.opacity = 90;
+        s.text = {"Cascadia Mono", 14, TextOptions::Choice::On, TextOptions::Choice::Off};
+        s.lineSpacing = 5;
+        s.adaptOwnLanguages = false;
+    });
+    desk.controller.setOption(*findNativeOption("toolbar.icons"), 3);
+    desk.controller.setDialogFont(L"Verdana");
+    desk.controller.savePreset("  Night ");
+    desk.settle();
+}
+
+TEST(a_preset_keeps_the_whole_look) {
+    Desk desk;
+    saveWorkAndNight(desk);
+    const auto& settings = desk.controller.settings();
+    CHECK(settings.presets.size() == 2 && settings.preset == "Night" && !settings.before);
+    const auto night = desk.editor.captureOptions();
+    const Appearance look = settings;
+
+    desk.controller.usePreset("Work");
+    desk.settle();
+    CHECK(settings.theme == "github-light" && settings.preset == "Work" && settings.accent == AccentChoice{});
+    CHECK(settings.text.fontFamily == "Consolas" && settings.lineSpacing == 0 && settings.frame.opacity == 100);
+    CHECK(desk.editor.lastTheme == "GitHub Light" && desk.editor.font == L"Segoe UI");
+    CHECK(desk.editor.option(*findNativeOption("toolbar.visible")) == 1);
+    CHECK(sameLook(desk.controller.present(), *desk.controller.findPreset("Work")));
+    CHECK(!settings.before); // the other look is a preset too
+
+    desk.controller.useNextPreset();
+    desk.settle();
+    CHECK(static_cast<const Appearance&>(settings) == look && desk.editor.captureOptions() == night);
+    CHECK(desk.editor.lastPalette[Slot::Accent] == rgb(0xabcdef));
+    CHECK(desk.controller.paletteOf(*desk.controller.findPreset("Night")).colors == desk.editor.lastPalette.colors);
+
+    // All of it is still there after a restart.
+    Controller again(desk.editor, desk.folder.path(), builtInThemes());
+    again.start();
+    CHECK(again.settings() == settings);
+    again.usePreset("nothing of that name");
+    CHECK(again.settings() == settings);
+}
+
+TEST(a_preset_leaves_habits_alone) {
+    Desk desk;
+    saveWorkAndNight(desk);
+    const auto* doubleClick = findNativeOption("tabs.doubleClickCloses");
+    desk.controller.setOption(*doubleClick, 1);
+    CHECK(sameLook(desk.controller.present(), *desk.controller.findPreset("Night")));
+    desk.controller.usePreset("Work");
+    CHECK(desk.editor.option(*doubleClick) == 1);
+}
+
+TEST(a_changed_preset_can_be_saved_or_used_again) {
+    Desk desk;
+    saveWorkAndNight(desk);
+    const auto& presets = desk.controller.settings().presets;
+    desk.controller.change([](Settings& s) { s.lineSpacing = 9; });
+    CHECK(!sameLook(desk.controller.present(), presets[1]));
+    desk.controller.usePreset("Night");
+    CHECK(desk.controller.settings().lineSpacing == 5);
+    desk.controller.change([](Settings& s) { s.lineSpacing = 7; });
+    desk.controller.savePreset("Night");
+    CHECK(presets.size() == 2 && presets[1].name == "Night" && presets[1].lineSpacing == 7);
+    desk.controller.savePreset("   ");
+    CHECK(presets.size() == 2);
+}
+
+TEST(the_look_before_a_preset_can_come_back) {
+    Desk desk;
+    saveWorkAndNight(desk);
+    const auto& settings = desk.controller.settings();
+    desk.controller.use("nord");
+    desk.controller.setOption(*findNativeOption("margins.fold"), 4);
+    const Preset mine = desk.controller.present();
+    desk.controller.usePreset("Work");
+    CHECK(settings.before && sameLook(*settings.before, mine) && settings.before->name == "Night");
+    desk.controller.usePreset("Night"); // replaces a look that is a preset, so nothing gets lost
+    CHECK(settings.before && sameLook(*settings.before, mine));
+
+    desk.controller.useLookBefore();
+    CHECK(sameLook(desk.controller.present(), mine) && settings.theme == "nord" && settings.preset == "Night");
+    CHECK(!settings.before);
+    desk.controller.useLookBefore();
+    CHECK(sameLook(desk.controller.present(), mine));
+
+    // From a look that no preset has, it goes back and forth.
+    desk.controller.usePreset("Work");
+    desk.controller.change([](Settings& s) { s.lineSpacing = 2; });
+    desk.controller.useLookBefore();
+    CHECK(settings.theme == "nord" && settings.before && settings.before->lineSpacing == 2);
+    desk.controller.useLookBefore();
+    CHECK(settings.theme == "github-light" && settings.lineSpacing == 2 && settings.preset == "Work");
+}
+
+TEST(presets_work_without_a_theme) {
+    Desk desk;
+    const auto* compact = findNativeOption("tabs.compact");
+    desk.editor.setStyles("mine", "mine too");
+    desk.editor.setOption(*compact, 0);
+    const auto first = desk.editor.everything();
+    desk.controller.savePreset("Mine");
+    desk.controller.useFreshLook();
+    desk.controller.setOption(*findNativeOption("caret.shape"), 3);
+    desk.controller.savePreset("Plain");
+    const auto plain = desk.editor.everything();
+    desk.controller.use("nord");
+    desk.controller.savePreset("Nord");
+
+    desk.controller.usePreset("Plain");
+    CHECK(desk.controller.freshLookInUse() && desk.editor.everything() == plain);
+    desk.controller.usePreset("Nord");
+    CHECK(desk.controller.settings().theme == "nord" && desk.editor.dark);
+    CHECK(sameLook(desk.controller.present(), *desk.controller.findPreset("Nord")));
+    desk.controller.usePreset("Mine");
+    CHECK(!desk.controller.colorsReplaced() && desk.editor.everything() == first);
+    CHECK(sameLook(desk.controller.present(), *desk.controller.findPreset("Mine")));
+    for (const char* name : {"Plain", "Mine", "Plain", "Nord"}) {
+        desk.controller.usePreset(name);
+        CHECK(sameLook(desk.controller.present(), *desk.controller.findPreset(name)));
+    }
+}
+
+TEST(presets_take_turns_by_day_and_at_night) {
+    Desk desk;
+    saveWorkAndNight(desk);
+    const auto& settings = desk.controller.settings();
+    desk.controller.change([](Settings& s) {
+        s.automation.mode = Automation::Mode::FollowWindows;
+        s.automation.lightPreset = "Work";
+        s.automation.darkPreset = "Night";
+    });
+    CHECK(settings.preset == "Work" && settings.text.fontFamily == "Consolas");
+    desk.editor.windowsDark = true;
+    desk.controller.systemColorsChanged();
+    CHECK(settings.preset == "Night" && settings.lineSpacing == 5);
+
+    // What is changed in between stays until the next turn, over a restart too.
+    desk.controller.change([](Settings& s) { s.lineSpacing = 1; });
+    desk.controller.flush();
+    Controller again(desk.editor, desk.folder.path(), builtInThemes());
+    again.start();
+    CHECK(again.settings().preset == "Night" && again.settings().lineSpacing == 1);
+    desk.editor.windowsDark = false;
+    again.systemColorsChanged();
+    CHECK(again.settings().preset == "Work" && again.settings().lineSpacing == 0);
+    CHECK(again.settings().before && again.settings().before->lineSpacing == 1);
+    again.switchBrightness();
+    CHECK(again.settings().preset == "Night" && again.settings().lineSpacing == 5);
+}
+
+TEST(a_look_without_a_theme_has_its_turn_too) {
+    Desk desk;
+    desk.controller.useFreshLook();
+    desk.controller.savePreset("Plain");
+    desk.controller.use("nord");
+    desk.controller.savePreset("Night");
+    desk.controller.change([](Settings& s) {
+        s.automation = {.mode = Automation::Mode::FollowWindows, .lightPreset = "Plain", .darkPreset = "Night"};
+    });
+    CHECK(desk.controller.freshLookInUse());
+    desk.editor.windowsDark = true;
+    desk.controller.flush();
+    Controller again(desk.editor, desk.folder.path(), builtInThemes());
+    again.start();
+    CHECK(again.settings().theme == "nord");
+
+    // Who goes back to a look of their own is left alone.
+    again.useOriginal(false);
+    desk.editor.windowsDark = false;
+    again.systemColorsChanged();
+    CHECK(!again.colorsReplaced());
+    // And what they pick next stays until the next turn.
+    again.use("dracula");
+    (void)again.tick(5000, false);
+    (void)again.tick(6000, false);
+    CHECK(again.settings().theme == "dracula");
+    desk.editor.windowsDark = true;
+    again.systemColorsChanged();
+    CHECK(again.settings().theme == "nord");
+}
+
+TEST(presets_follow_names) {
+    Desk desk;
+    saveWorkAndNight(desk);
+    const auto& settings = desk.controller.settings();
+    desk.controller.change([](Settings& s) { s.automation.darkPreset = "Night"; });
+    CHECK(desk.controller.renamePreset("Night", " Evening "));
+    CHECK(settings.preset == "Evening" && settings.automation.darkPreset == "Evening");
+    CHECK(!desk.controller.renamePreset("Evening", "Work") && desk.controller.takeMessage()->problem);
+    CHECK(desk.controller.findPreset("Evening") != nullptr && desk.controller.renamePreset("Evening", "  "));
+    CHECK(desk.controller.freePresetName("Work") == "Work 2" && desk.controller.freePresetName("Play") == "Play");
+    desk.controller.movePresetToFront("Evening");
+    CHECK(settings.presets[0].name == "Evening" && settings.presets[1].name == "Work");
+
+    // Themes can be renamed and deleted as well.
+    desk.controller.duplicate("nord");
+    desk.controller.savePreset("Own");
+    desk.controller.rename("Fjord");
+    CHECK(desk.controller.findPreset("Own")->theme == "own-fjord");
+    desk.controller.remove("own-fjord");
+    CHECK(desk.controller.findPreset("Own")->theme == "modern-dark");
+
+    desk.controller.removePreset("Evening");
+    CHECK(settings.presets.size() == 2 && settings.automation.darkPreset.empty() && settings.preset == "Own");
+    desk.controller.removePreset("Own");
+    CHECK(settings.preset.empty() && settings.theme == "modern-dark"); // the look itself stays
+    desk.controller.useNextPreset();
+    CHECK(settings.preset == "Work");
+}
+
+TEST(a_preset_survives_the_loss_of_its_theme) {
+    Desk desk;
+    desk.controller.use("nord");
+    desk.controller.change([](Settings& s) { s.lineSpacing = 3; });
+    desk.controller.savePreset("Work");
+    desk.controller.use("dracula");
+    desk.controller.change([](Settings& s) { s.lineSpacing = 0; });
+    desk.controller.flush();
+    const auto file = desk.folder.path() / "settings.json";
+    std::string text = *readFile(file);
+    for (auto at = text.find("\"nord\""); at != std::string::npos; at = text.find("\"nord\"")) {
+        text.replace(at, 6, "\"npp-gone\"");
+    }
+    CHECK(writeFile(file, text));
+    Controller again(desk.editor, desk.folder.path(), builtInThemes());
+    again.start();
+    again.usePreset("Work");
+    CHECK(again.takeMessage()->problem);
+    CHECK(again.settings().theme == "dracula" && again.settings().lineSpacing == 3);
+}
+
+TEST(a_preset_can_be_given_to_someone_else) {
+    Desk desk;
+    saveWorkAndNight(desk);
+    desk.controller.edit("accent", [](Theme& theme) { theme[Slot::CurrentLine] = rgb(0x112233); });
+    desk.controller.change([](Settings& s) { s.accent = {}; });
+    desk.controller.savePreset("Night");
+    desk.settle();
+    const auto file = desk.folder.path() / "night.json";
+    CHECK(desk.controller.exportPreset("Night", file) && !desk.controller.exportPreset("None", file));
+
+    Desk other;
+    other.controller.use("paper");
+    other.controller.savePreset("Night");
+    other.controller.change([](Settings& s) { s.lineSpacing = 8; });
+    for (int again = 0; again < 2; ++again) {
+        other.controller.importFile(file);
+        other.settle();
+        const auto& settings = other.controller.settings();
+        CHECK(!other.controller.takeMessage()->problem);
+        CHECK(settings.presets.size() == 2 && settings.preset == "Night 2" && settings.theme == "own-dracula-mine");
+        CHECK(other.editor.lastPalette.colors == desk.editor.lastPalette.colors && other.editor.font == L"Verdana");
+        CHECK(settings.before && settings.before->theme == "paper" && settings.before->lineSpacing == 8);
+    }
+}
+
+TEST(presets_move_along_with_the_settings) {
+    Desk desk;
+    saveWorkAndNight(desk);
+    desk.controller.change([](Settings& s) { s.automation.darkPreset = "Night"; });
+    const auto file = desk.folder.path() / "moved.json";
+    CHECK(desk.controller.exportSettings(file));
+    CHECK(!parseBackup(*readFile(file))->settings.before);
+
+    Desk other;
+    other.controller.use("paper");
+    other.controller.savePreset("Night");
+    other.controller.importFile(file);
+    other.controller.importFile(file);
+    const auto& settings = other.controller.settings();
+    CHECK(settings.presets.size() == 3 && settings.presets[2].name == "Night 2");
+    CHECK(settings.presets[0].theme == "paper" && settings.automation.darkPreset == "Night 2");
+    other.settle();
+    CHECK(sameLook(other.controller.present(), settings.presets[2]));
+}
+
 TEST(problems_reach_the_user) {
     Desk desk;
     desk.editor.problem = "It did not work.";
@@ -455,6 +745,12 @@ TEST(problems_reach_the_user) {
     const auto message = desk.controller.takeMessage();
     CHECK(message && message->problem && message->text == L"It did not work.");
     CHECK(!desk.controller.takeMessage());
+    desk.controller.say(L"Old news");
+    desk.controller.forgetNews();
+    CHECK(!desk.controller.takeMessage());
+    desk.controller.say(L"A problem", true);
+    desk.controller.forgetNews();
+    CHECK(desk.controller.takeMessage());
 }
 
 TEST(two_failed_starts_in_a_row_are_noticed) {

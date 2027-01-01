@@ -73,8 +73,30 @@ TEST(every_page_draws_in_every_kind_of_theme) {
     }
 }
 
+TEST(things_of_the_same_name_are_told_apart) {
+    Stage stage;
+    stage.controller.use("nord");
+    for (const char* name : {"Nord", "save", "More for Nord"}) {
+        stage.controller.saveLayout(name);
+        stage.controller.savePreset(name);
+    }
+    stage.window.pages().search(L"nord");
+    for (const Page page : {Page::Presets, Page::Window, Page::Themes}) {
+        stage.rest();
+        std::set<WidgetId> ids;
+        for (const auto& widget : stage.window.ui().widgets()) {
+            CHECK(ids.insert(widget.id).second);
+        }
+        stage.window.pages().search({});
+        stage.window.pages().show(page);
+    }
+}
+
 TEST(small_and_large_windows_are_fine) {
     Stage stage;
+    for (const char* name : {"Work", "Night", "A preset with a name that is a good deal longer than its card"}) {
+        stage.controller.savePreset(name);
+    }
     for (int page = 0; page < static_cast<int>(Page::Count); ++page) {
         stage.window.pages().show(static_cast<Page>(page));
         for (const auto& [width, height, scale] :
@@ -387,7 +409,7 @@ TEST(the_theme_in_use_can_be_saved_and_exported) {
         stage.controller.use("nord");
         CHECK(stage.click(L"Export\u2026"));
         const auto request = stage.window.pages().takeRequest();
-        CHECK(request && request->kind == Request::Kind::ExportTheme && request->theme == "nord");
+        CHECK(request && request->kind == Request::Kind::ExportTheme && request->subject == "nord");
 
         // The caret is in the field, and Enter saves.
         auto& ui = stage.window.ui();
@@ -434,6 +456,92 @@ TEST(the_theme_in_use_can_be_saved_and_exported) {
         CHECK(stage.find(L"Save") == nullptr);
         CHECK(stage.controller.library().themes().size() == count);
     }
+}
+
+TEST(presets_are_saved_and_used_on_their_page) {
+    Stage stage;
+    auto& ui = stage.window.ui();
+    const auto& settings = stage.controller.settings();
+    const auto save = [&](std::wstring_view proposed, const std::wstring& name) {
+        CHECK(stage.click(L"Save the present look\u2026"));
+        CHECK(ui.textEdit() && ui.textEdit()->text == proposed);
+        ui.textChanged(name, true, true);
+        stage.rest();
+        CHECK(stage.find(L"Cancel") == nullptr);
+    };
+    CHECK(stage.click(L"Presets"));
+    save(L"My look", L"Plain");
+    stage.controller.use("nord");
+    save(L"Nord", L"Nord");
+    save(L"Nord 2", L" Work ");
+    CHECK(settings.presets.size() == 3 && settings.presets[2].name == "Work");
+
+    // A click on a card brings all of it back. Until then, the changes can be kept.
+    CHECK(stage.find(L"Preset Work")->on && stage.find(L"Save the changes") == nullptr);
+    stage.controller.use("dracula");
+    stage.rest();
+    CHECK(!stage.find(L"Preset Work")->on && stage.find(L"Save the changes") != nullptr);
+    CHECK(stage.find(L"Save the changes")->help.find(L"You have changed \u201CWork\u201D") != std::wstring::npos);
+    CHECK(stage.click(L"Preset Work"));
+    CHECK(settings.theme == "nord");
+    CHECK(stage.click(L"Bring it back"));
+    CHECK(settings.theme == "dracula" && settings.preset == "Work");
+    CHECK(stage.click(L"Save the changes"));
+    CHECK(settings.presets[2].theme == "dracula" && settings.presets[1].theme == "nord");
+    stage.rest();
+    CHECK(stage.find(L"Preset Work")->on && stage.find(L"Bring it back") == nullptr);
+}
+
+TEST(the_menu_of_a_preset_does_the_rest) {
+    Stage stage;
+    auto& ui = stage.window.ui();
+    const auto& settings = stage.controller.settings();
+    const auto choose = [&stage](std::wstring_view preset, std::wstring_view entry) {
+        return stage.click(L"More for " + std::wstring(preset)) && stage.click(entry);
+    };
+    stage.controller.use("nord");
+    stage.controller.savePreset("Nord");
+    stage.controller.savePreset("Work");
+    stage.controller.use("paper");
+    stage.window.pages().show(Page::Presets);
+    CHECK(choose(L"Nord", L"Save the present look in it"));
+    CHECK(settings.presets[0].theme == "paper" && settings.preset == "Nord");
+    CHECK(choose(L"Work", L"Move to the front"));
+    CHECK(settings.presets[0].name == "Work");
+
+    CHECK(choose(L"Work", L"Rename\u2026"));
+    stage.rest();
+    CHECK(ui.textEdit() && ui.textEdit()->text == L"Work");
+    ui.textChanged(L"Nord", true, true); // there is one of this name
+    stage.rest();
+    CHECK(settings.presets[0].name == "Work" && stage.find(L"Rename") != nullptr);
+    ui.cancelText();
+    CHECK(stage.click(L"Cancel"));
+    CHECK(choose(L"Work", L"Rename\u2026"));
+    stage.rest();
+    ui.textChanged(L"Day", true, true);
+    stage.rest();
+    CHECK(settings.presets[0].name == "Day" && stage.find(L"Rename") == nullptr);
+
+    CHECK(choose(L"Day", L"Export\u2026"));
+    const auto request = stage.window.pages().takeRequest();
+    CHECK(request && request->kind == Request::Kind::ExportPreset && request->subject == "Day");
+    CHECK(choose(L"Day", L"Use during the day") && choose(L"Nord", L"Use at night"));
+    CHECK(settings.automation.lightPreset == "Day" && settings.automation.darkPreset == "Nord");
+    CHECK(choose(L"Day", L"Delete"));
+    CHECK(settings.presets.size() == 1 && settings.automation.lightPreset.empty());
+
+    // The page for that shows the preset, and a theme takes its place again.
+    stage.window.pages().show(Page::Automatic);
+    stage.rest();
+    CHECK(stage.find(L"Dark theme")->value == L"Preset \u201CNord\u201D");
+    CHECK(stage.click(L"Dark theme") && stage.click(L"Dracula"));
+    CHECK(settings.automation.darkPreset.empty() && settings.automation.darkTheme == "dracula");
+    CHECK(stage.click(L"Light theme") && stage.click(L"Preset \u201CNord\u201D"));
+    CHECK(settings.automation.lightPreset == "Nord");
+    stage.window.pages().show(Page::Themes);
+    CHECK(choose(L"Modern Light", L"Use during the day"));
+    CHECK(settings.automation.lightPreset.empty() && settings.automation.lightTheme == "modern-light");
 }
 
 TEST(colors_can_be_picked) {
@@ -604,6 +712,17 @@ TEST(search_finds_options_colors_and_themes) {
     stage.window.pages().search(L"export the theme");
     CHECK(stage.click(L"Export\u2026"));
     CHECK(stage.window.pages().takeRequest()->kind == Request::Kind::ExportTheme);
+    stage.controller.savePreset("Evening at home");
+    stage.window.pages().search(L"evening");
+    CHECK(stage.click(L"Preset Evening at home"));
+    stage.window.pages().search(L"import a preset");
+    CHECK(stage.click(L"Import\u2026"));
+    CHECK(stage.window.pages().takeRequest()->kind == Request::Kind::ImportPreset);
+    stage.window.pages().search(L"save the present look as a preset");
+    CHECK(stage.click(L"Save\u2026"));
+    stage.rest();
+    CHECK(stage.window.pages().page() == Page::Presets && stage.window.ui().textEdit());
+    stage.window.pages().show(Page::Themes);
     stage.window.pages().search(L"load settings");
     CHECK(stage.click(L"Load\u2026"));
     CHECK(stage.window.pages().takeRequest()->kind == Request::Kind::ImportSettings);

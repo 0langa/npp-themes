@@ -326,14 +326,29 @@ void ThemeWindow::carryOut(const Request& request) {
         break;
     }
     case Request::Kind::ExportTheme: {
-        const Theme* theme = controller_.library().find(request.theme);
+        const Theme* theme = controller_.library().find(request.subject);
         if (theme == nullptr) {
             break;
         }
         const auto file =
             askForFile(window_, true, fromUtf8(makeThemeId(theme->name)) + L".json", {{L"Theme", L"*.json"}});
         if (!file.empty()) {
-            (void)controller_.exportTheme(request.theme, file);
+            (void)controller_.exportTheme(request.subject, file);
+        }
+        break;
+    }
+    case Request::Kind::ImportPreset: {
+        const auto file = askForFile(window_, false, {}, {{L"Presets", L"*.json"}});
+        if (!file.empty()) {
+            controller_.importFile(file);
+        }
+        break;
+    }
+    case Request::Kind::ExportPreset: {
+        const auto file = askForFile(window_, true, fromUtf8(makeThemeId(request.subject)) + L"-preset.json",
+                                     {{L"Preset", L"*.json"}});
+        if (!file.empty()) {
+            (void)controller_.exportPreset(request.subject, file);
         }
         break;
     }
