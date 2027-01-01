@@ -53,6 +53,16 @@ template <std::size_t... index> void setPresetCommands(std::index_sequence<index
      ...);
 }
 
+/// Whether someone is in the middle of something that a change of the window would disturb: a menu, a dialog that has
+/// to be answered first, moving the window.
+[[nodiscard]] bool busy(HWND window) {
+    GUITHREADINFO info{};
+    info.cbSize = sizeof(info);
+    constexpr DWORD modes = GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE | GUI_INMOVESIZE;
+    return ::IsWindowEnabled(window) == FALSE ||
+           (::GetGUIThreadInfo(::GetCurrentThreadId(), &info) != FALSE && (info.flags & modes) != 0);
+}
+
 [[nodiscard]] PresetMenu::Commands presetMenuCommands() {
     static std::array<int, presetCommands> presets{};
     for (std::size_t i = 0; i < presets.size(); ++i) {
@@ -155,8 +165,10 @@ void App::prepare() {
     guard_ = std::make_unique<StartGuard>(folder / L"starting");
     backend_.start(module_);
     backend_.windowStyle().onSystemColorsChanged = [this] {
-        controller_->systemColorsChanged();
-        settle();
+        systemColorsChanged_ = true;
+        if (timer_ != 0) { // before that, `ready` is still to come
+            settle();
+        }
     };
     if (controller_->active() == nullptr || controller_->settings().original.empty()) {
         return;
@@ -174,7 +186,7 @@ void App::prepare() {
             true);
     }
     backend_.frameOnly(true);
-    controller_->start();
+    controller_->start(true);
     backend_.frameOnly(false);
 }
 
@@ -188,7 +200,7 @@ void App::ready() {
     timer_ = ::SetTimer(nullptr, 0, timerInterval, onTimer);
     presetMenu_.create(host_, presetMenuCommands(), commandTable[brightnessCommand]._cmdID);
     presetMenu_.fill(host_, presetMenuCommands(), controller_->settings());
-    updateMenu();
+    settle();
     // Notepad++ can start in the notification area. The welcome waits for a start that is seen.
     if (!controller_->settings().welcomed && ::IsWindowVisible(host_.window()) != FALSE) {
         openWindow();
@@ -221,13 +233,21 @@ void App::onTimer(HWND, UINT, UINT_PTR, DWORD) {
     if (now - self.startedAt_ > safeAfter) {
         self.guard_->passed();
     }
-    if (!self.window_ || !self.window_->visible()) {
+    if (self.systemColorsChanged_ || !self.window_ || !self.window_->visible()) {
         self.settle();
+    } else if (!busy(self.host_.window())) {
+        self.window_->refresh(); // its next frame does the same
     }
 }
 
 /// Carries out what the controller has put off, for changes that do not come from the window.
 void App::settle() {
+    if (busy(host_.window())) {
+        return; // the timer comes back
+    }
+    if (std::exchange(systemColorsChanged_, false)) {
+        controller_->systemColorsChanged();
+    }
     if (controller_->tick(secondsNow(), false)) {
         (void)controller_->tick(secondsNow(), false); // it was time for another theme or preset
     }

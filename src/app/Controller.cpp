@@ -193,11 +193,11 @@ void Controller::refreshPalette() {
 
 // ---- Life ----------------------------------------------------------------------------------------------------------
 
-void Controller::start() {
+void Controller::start(bool early) {
     if (!settings_.theme.empty() && settings_.original.empty()) {
         captureOriginal(true); // the settings came from another computer
     }
-    checkAutomation(true);
+    checkAutomation(true, early);
     if (settings_.theme.empty()) {
         return;
     }
@@ -301,7 +301,7 @@ void Controller::systemColorsChanged() {
     checkAutomation(false);
 }
 
-void Controller::checkAutomation(bool force) {
+void Controller::checkAutomation(bool force, bool early) {
     const auto& automation = settings_.automation;
     if (automation.mode == Automation::Mode::Off) {
         lastWantedDark_.reset();
@@ -316,7 +316,12 @@ void Controller::checkAutomation(bool force) {
         return; // the user has left the themes for a look of their own. Presets may do without a theme
     }
     if (const std::string name = dark ? automation.darkPreset : automation.lightPreset; findPreset(name) != nullptr) {
-        if (name != settings_.preset) { // what has been changed since its turn began stays
+        if (name == settings_.preset) {
+            return; // what has been changed since its turn began stays
+        }
+        if (early) {
+            lastWantedDark_.reset();
+        } else {
             usePreset(name);
         }
         return;
@@ -1083,6 +1088,9 @@ void Controller::usePreset(SharedPreset shared) {
     const auto names = merge(settings_.presets, {std::move(shared.preset)}, sameLook);
     saveSettings();
     usePreset(names.at(name));
+    if (!message_ || !message_->problem) {
+        say(inQuotes(names.at(name)) + L" is imported. You find it under Presets.");
+    }
 }
 
 // ---- Settings as a file --------------------------------------------------------------------------------------------

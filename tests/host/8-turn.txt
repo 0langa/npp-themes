@@ -1,0 +1,16 @@
+# Notepad++ was closed with the preset "work" and starts at a time when "night" has its turn.
+place 40 40 1300 820
+wait 1500
+state
+look
+commands Presets
+picture main 19-night-has-its-turn.png
+run Themes and layout
+wait 1500
+press Backup and about
+wait 300
+press Undo all
+wait 2000
+state
+look
+exit

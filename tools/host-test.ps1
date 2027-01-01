@@ -172,7 +172,7 @@ if ($third.Count -eq 1) {
 Write-Host 'Presets'
 $presets = @(Invoke-Script '7-presets')
 $looks = Get-Lines '7-presets' '^look '
-if ($presets.Count -eq 7 -and $looks.Count -eq 7) {
+if ($presets.Count -eq 6 -and $looks.Count -eq 6) {
     Assert-Same $presets[0] $first[0] 'Saved without a theme'
     Assert-Theme $presets[1] 'github-light' 'The preset Work'
     Assert-Theme $presets[2] 'dracula' 'The preset Night'
@@ -182,10 +182,25 @@ if ($presets.Count -eq 7 -and $looks.Count -eq 7) {
         Assert-Same $presets[$i + 3] $presets[$i] "The preset $name again"
         Assert-SameLook $looks[$i + 3] $looks[$i] "The preset $name again"
     }
-    Assert-Same $presets[6] $first[0] 'Undone after presets'
-    Assert-SameLook $looks[6] $untouched 'Undone after presets'
+    # It is always night when night begins at the same time as day.
+    $settings = Join-Path $app 'plugins\Config\NppThemes\settings.json'
+    $changed = [System.IO.File]::ReadAllText($settings) -replace '"mode": "off"', '"mode": "time"' -replace
+    '"(dayStart|nightStart)": "[\d:]+"', '"$1": "12:00"' -replace '"darkPreset": ""', '"darkPreset": "night"'
+    [System.IO.File]::WriteAllText($settings, $changed)
+    $turn = @(Invoke-Script '8-turn')
+    $looksAtNight = Get-Lines '8-turn' '^look '
+    if ($turn.Count -eq 2 -and $looksAtNight.Count -eq 2) {
+        Assert-Same $turn[0] $presets[2] 'Started at night'
+        Assert-SameLook $looksAtNight[0] $looks[2] 'Started at night'
+        Assert-Same $turn[1] $first[0] 'Undone after presets'
+        Assert-SameLook $looksAtNight[1] $untouched 'Undone after presets'
+    } else {
+        $problems.Add("8-turn: $($turn.Count) states instead of 2, $($looksAtNight.Count) looks instead of 2")
+    }
+    $listed = "$(Get-Lines '8-turn' '^commands ')"
+    Assert ($listed -match '\|\*&3  night\|') "Menu of the presets at night: $listed"
 } else {
-    $problems.Add("7-presets: $($presets.Count) states instead of 7, $($looks.Count) looks instead of 7")
+    $problems.Add("7-presets: $($presets.Count) states instead of 6, $($looks.Count) looks instead of 6")
 }
 $chosen = (Get-Lines '7-presets' '^chosen ') -replace '^chosen Presets\|?', '' -join '; '
 Assert ($chosen -eq 'Preset night; Preset plain; Preset work; Preset night; ') "Presets in use: $chosen"

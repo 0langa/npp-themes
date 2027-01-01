@@ -609,6 +609,15 @@ TEST(presets_take_turns_by_day_and_at_night) {
     CHECK(again.settings().before && again.settings().before->lineSpacing == 1);
     again.switchBrightness();
     CHECK(again.settings().preset == "Night" && again.settings().lineSpacing == 5);
+
+    // Before Notepad++ is ready, its options cannot change.
+    again.flush();
+    Controller early(desk.editor, desk.folder.path(), builtInThemes());
+    const auto options = desk.editor.captureOptions();
+    early.start(true);
+    CHECK(early.settings().preset == "Night" && desk.editor.captureOptions() == options);
+    (void)early.tick(5000, false);
+    CHECK(early.settings().preset == "Work" && desk.editor.captureOptions() != options);
 }
 
 TEST(a_look_without_a_theme_has_its_turn_too) {
@@ -710,7 +719,8 @@ TEST(a_preset_can_be_given_to_someone_else) {
         other.controller.importFile(file);
         other.settle();
         const auto& settings = other.controller.settings();
-        CHECK(!other.controller.takeMessage()->problem);
+        const auto message = other.controller.takeMessage();
+        CHECK(!message->problem && message->text.find(L"Night 2") != std::wstring::npos);
         CHECK(settings.presets.size() == 2 && settings.preset == "Night 2" && settings.theme == "own-dracula-mine");
         CHECK(other.editor.lastPalette.colors == desk.editor.lastPalette.colors && other.editor.font == L"Verdana");
         CHECK(settings.before && settings.before->theme == "paper" && settings.before->lineSpacing == 8);

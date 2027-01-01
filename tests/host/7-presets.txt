@@ -96,10 +96,6 @@ press Bring it back
 wait 1500
 chosen
 editor 2485 32 0
-press Backup and about
-wait 300
-press Undo all
-wait 2000
-state
-look
+run work
+wait 1000
 exit

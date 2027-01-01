@@ -54,8 +54,9 @@ class Controller {
     [[nodiscard]] Palette paletteOf(const Preset& preset) const;
 
     // ---- Life
-    /// Gives Notepad++ the saved look when it starts.
-    void start();
+    /// Gives Notepad++ the saved look when it starts. `early` is the time before it is ready, when it can change its
+    /// frame but no options yet. If another preset has its turn, that waits for the first `tick`.
+    void start(bool early = false);
     /// Does work that was put off. `busy` while the user is still dragging something. Returns true if something
     /// remains to be done soon.
     bool tick(double seconds, bool busy);
@@ -177,7 +178,7 @@ class Controller {
     }
     [[nodiscard]] Theme* editable(bool& copied);
     void replaceActive(const Theme& theme);
-    void checkAutomation(bool force);
+    void checkAutomation(bool force, bool early = false);
     bool addTheme(Theme theme);
     [[nodiscard]] std::optional<std::map<std::string, std::string>> addThemes(std::vector<Theme> themes);
     void setOptions(const Backend::Values& options, const std::string& dialogFont);

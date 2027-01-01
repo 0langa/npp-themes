@@ -56,6 +56,7 @@ class App {
     std::unique_ptr<StartGuard> guard_;
     PresetMenu presetMenu_;
     UINT_PTR timer_{};
+    bool systemColorsChanged_{};
     double startedAt_{};
 };
 
