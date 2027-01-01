@@ -1,5 +1,6 @@
 // A second plugin for tests in a real Notepad++. It runs inside the process, follows a script and writes down what it
-// sees. The environment variable NPPTHEMES_TEST names the script; without it the plugin does nothing.
+// sees. The environment variable NPPTHEMES_TEST names the script; without it the plugin does nothing. Sounds of Windows
+// are written down too instead of being heard.
 //
 //   place <x> <y> <width> <height>   moves the main window without activating it
 //   wait <milliseconds>
@@ -45,6 +46,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -61,6 +63,7 @@
 #include "PluginInterface.h"
 #include "Png.h"
 #include "Scintilla.h"
+#include "Silence.h"
 #include "core/Controls.h"
 #include "core/Files.h"
 #include "core/Name.h"
@@ -83,6 +86,7 @@ std::filesystem::path folder;
 double pauseUntil = 0;
 bool stepping = false;
 void* exceptionHandler = nullptr;
+std::optional<testing::Silence> silence;
 std::atomic<bool> pressing = false;
 
 [[nodiscard]] double now() {
@@ -91,6 +95,11 @@ std::atomic<bool> pressing = false;
 
 void note(const std::string& text) {
     logFile << text << std::endl;
+}
+
+void noteSound(UINT kind) {
+    const std::string latest = position > 0 && position <= script.size() ? script[position - 1] : "the start";
+    note("sound " + std::to_string(kind) + " after " + latest);
 }
 
 struct Search {
@@ -770,6 +779,7 @@ void begin() {
     releaseKeys();
     (void)::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     exceptionHandler = ::AddVectoredExceptionHandler(1, onException);
+    silence.emplace(noteSound);
     ::SetTimer(nullptr, 0, 40, onTimer);
 }
 
@@ -796,6 +806,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notification) {
         begin();
     } else if (notification->nmhdr.code == NPPN_SHUTDOWN && exceptionHandler != nullptr) {
         ::RemoveVectoredExceptionHandler(exceptionHandler); // Notepad++ unloads this file soon
+        silence.reset();
     }
 }
 extern "C" __declspec(dllexport) LRESULT messageProc(UINT, WPARAM, LPARAM) {

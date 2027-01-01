@@ -61,9 +61,6 @@ class QuietScope {
     [[nodiscard]] HWND dialog() const {
         return dialog_;
     }
-    [[nodiscard]] bool skippedMessage() const {
-        return skippedMessage_;
-    }
 
   private:
     static LRESULT CALLBACK hookProcedure(int code, WPARAM wParam, LPARAM lParam) {
@@ -76,7 +73,6 @@ class QuietScope {
                     self->dialog_ = window;
                     ::SetWindowSubclass(window, stayHidden, stayHiddenId, 0);
                 } else {
-                    self->skippedMessage_ = true;
                     return 1;
                 }
             }
@@ -92,7 +88,6 @@ class QuietScope {
     HWND dialog_{};
     HHOOK hook_{};
     bool expectsDialog_{};
-    bool skippedMessage_{};
 };
 
 struct ControlSearch {
@@ -201,10 +196,6 @@ bool HostDialogs::holdsRedraw(WPARAM kind) {
     return true;
 }
 
-bool HostDialogs::takeRestartRequest() {
-    return std::exchange(restartRequested_, false);
-}
-
 HWND HostDialogs::preferences() {
     if (preferences_ != nullptr && ::IsWindow(preferences_)) {
         return preferences_;
@@ -270,6 +261,17 @@ void HostDialogs::pickColor(HWND button, Color color) {
     ::SendMessageW(button, colorPicked, toColorRef(color), 0);
 }
 
+/// Notepad++ asks what to do with unsaved changes to its styles before it takes other ones. That question would be
+/// skipped and the changes lost, and all that anyone noticed would be its warning sound.
+void HostDialogs::saveStyles() const {
+    const HWND dialog = findDialog(controls::themeList, controls::saveStyles);
+    const HWND button = dialog != nullptr ? findControl(dialog, controls::saveStyles) : nullptr;
+    if (button != nullptr && ::IsWindowEnabled(button) != FALSE) {
+        const QuietScope quiet;
+        ::SendMessageW(dialog, WM_COMMAND, controls::saveStyles, reinterpret_cast<LPARAM>(button));
+    }
+}
+
 std::optional<bool> HostDialogs::checked(int id) {
     const HWND button = control(id, WC_BUTTONW);
     if (button == nullptr) {
@@ -289,7 +291,6 @@ bool HostDialogs::setChecked(int id, bool on) {
     const QuietScope quiet;
     ::SendMessageW(button, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
     notify(button, BN_CLICKED);
-    restartRequested_ = restartRequested_ || quiet.skippedMessage();
     return true;
 }
 
@@ -300,6 +301,9 @@ bool HostDialogs::choose(int id) {
     }
     if (::SendMessageW(button, BM_GETCHECK, 0, 0) == BST_CHECKED) {
         return true;
+    }
+    if (id >= controls::darkModeOff && id <= controls::darkModeFollowWindows) {
+        saveStyles(); // light and dark mode have styles of their own
     }
     const QuietScope quiet;
     const HWND page = ::GetParent(button);
@@ -511,6 +515,7 @@ bool HostDialogs::selectTheme(const std::wstring& name) {
     if (index == CB_ERR) {
         return false;
     }
+    saveStyles();
     const QuietScope quiet;
     ::SendMessageW(list, CB_SETCURSEL, static_cast<WPARAM>(index), 0);
     notify(list, CBN_SELCHANGE);

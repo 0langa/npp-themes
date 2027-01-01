@@ -7,8 +7,10 @@
 #include <cstdio>
 #include <set>
 #include <string>
+#include <utility>
 
 #include "Check.h"
+#include "Silence.h"
 #include "core/BuiltInThemes.h"
 #include "core/CodeThemeImport.h"
 #include "core/Files.h"
@@ -461,10 +463,19 @@ TEST(files_are_replaced_completely) {
 } // namespace
 } // namespace nppthemes
 
+static int sounds = 0;
+
+TEST(tests_are_silent_but_notice_a_sound) {
+    ::MessageBeep(MB_OK);
+    CHECK(sounds == 1);
+    sounds = 0;
+}
+
 /// Runs all tests, those with a word in their name (`unit-tests slider`) or every fourth one (`unit-tests 1/4`), so
 /// that four processes can share the work.
 int main(int count, char** arguments) {
     using namespace nppthemes::testing;
+    const Silence silence([](UINT) { ++sounds; });
     ::SetConsoleOutputCP(CP_UTF8);
     const std::string wanted = count > 1 ? arguments[1] : "";
     std::size_t part = 1;
@@ -486,6 +497,10 @@ int main(int count, char** arguments) {
             test.run();
         } catch (const std::exception& error) {
             std::cout << test.name << " threw: " << error.what() << '\n';
+            ++failures;
+        }
+        if (std::exchange(sounds, 0) != 0) {
+            std::cout << test.name << " made Windows beep\n";
             ++failures;
         }
         const std::chrono::duration<double> time = std::chrono::steady_clock::now() - started;

@@ -494,8 +494,10 @@ LRESULT CALLBACK ThemeWindow::editProcedure(HWND edit, UINT message, WPARAM wPar
         }
         break;
     case WM_CHAR:
-        if (wParam == VK_RETURN || wParam == VK_TAB || wParam == VK_ESCAPE || wParam == 1) {
-            return 0; // these would only beep
+        // Copy, delete, paste, cut and undo are all that a field knows. Any other key with Ctrl would only beep.
+        if (wParam < VK_SPACE &&
+            std::wstring_view(L"\x03\x08\x16\x18\x1A").find(static_cast<wchar_t>(wParam)) == std::wstring_view::npos) {
+            return 0;
         }
         if (self.editFresh_ && isRepeated(lParam)) {
             return 0; // the space that opened the field would replace what is in it

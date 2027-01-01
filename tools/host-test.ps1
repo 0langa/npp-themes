@@ -71,7 +71,7 @@ function Invoke-Script([string]$Script) {
     Copy-Item -LiteralPath $log -Destination (Join-Path $work "log-$Script.txt") -ErrorAction SilentlyContinue
     $lines | ForEach-Object { Write-Host "  $_" }
     Assert ($lines -contains 'done') "${Script}: the script did not reach its end"
-    foreach ($line in $lines -match '^(could not|no window|no command|unknown step|exception)') {
+    foreach ($line in $lines -match '^(could not|no window|no command|unknown step|exception|sound)') {
         $script:problems.Add("${Script}: $line")
     }
     # "state name=value name=value ..."

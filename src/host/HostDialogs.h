@@ -49,9 +49,6 @@ class HostDialogs {
     /// The theme file in use, as the Style Configurator lists it.
     [[nodiscard]] std::optional<std::wstring> selectedTheme();
 
-    /// True if Notepad++ wanted to tell the user to restart since the last call.
-    [[nodiscard]] bool takeRestartRequest();
-
     /// The main window calls this for NPPM_INTERNAL_REFRESHDARKMODE. While several colors change in a row, only the
     /// last redraw is worth doing.
     [[nodiscard]] bool holdsRedraw(WPARAM kind);
@@ -66,13 +63,13 @@ class HostDialogs {
     [[nodiscard]] HWND toolbarColorButton();
     void notify(HWND control, WORD code) const;
     void pickColor(HWND button, Color color);
+    void saveStyles() const;
 
     const Host& host_;
     HWND preferences_{};
     HWND styleConfigurator_{};
     std::unordered_map<int, HWND> controls_;
     std::unordered_set<HWND> popups_; // color buttons whose popup exists
-    bool restartRequested_{};
     bool holdRedraw_{};
     bool redrawPending_{};
 };

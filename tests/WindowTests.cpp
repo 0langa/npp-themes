@@ -7,6 +7,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <ole2.h>
@@ -219,6 +220,26 @@ TEST(half_typed_text_survives_scrolling_and_closing) {
         ::SendMessageW(stage.window.handle(), WM_CLOSE, 0, 0);
         CHECK(!stage.window.visible() && stage.layoutSaved("abcd"));
         CHECK(::GetActiveWindow() == stage.owner);
+    });
+}
+
+TEST(shortcuts_that_mean_nothing_in_a_field_are_quiet) {
+    onHiddenDesktop([] { // main() takes a sound for a fault
+        OpenWindow stage(Page::Themes);
+        stage.focus(stage.window.ui().id("search"));
+        stage.type("nord");
+        const HWND edit = ::GetFocus();
+        for (WPARAM letter = 1; letter < VK_SPACE; ++letter) {
+            const bool used = std::string_view("CHVXZ").find(static_cast<char>('A' - 1 + letter)) != std::string::npos;
+            if (!used) { // those would change the text or the clipboard
+                ::SendMessageW(edit, WM_CHAR, letter, 1);
+            }
+        }
+        stage.settle();
+        CHECK(OpenWindow::textIn(edit) == L"nord" && ::GetFocus() == edit);
+        // What was typed can be taken back.
+        ::SendMessageW(edit, WM_CHAR, 'Z' - 'A' + 1, 1);
+        CHECK(OpenWindow::textIn(edit) != L"nord");
     });
 }
 
