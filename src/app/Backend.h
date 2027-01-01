@@ -44,6 +44,9 @@ class Backend {
     /// look goes as well.
     virtual void restore(const Values& look) = 0;
 
+    /// Whether Notepad++ has started with the look of one of the plugin's themes.
+    [[nodiscard]] virtual bool startedWithTheme() = 0;
+
     struct FreshStart {
         Values light;        // what light mode looked like until then, which only shows on the way
         std::string problem; // in a sentence for the user, or nothing

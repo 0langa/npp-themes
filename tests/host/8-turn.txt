@@ -13,4 +13,5 @@ press Undo all
 wait 2000
 state
 look
-exit
+# Notepad++ ends before it can save that nothing of the plugin is left.
+crash

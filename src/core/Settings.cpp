@@ -274,6 +274,7 @@ Settings parseSettings(std::string_view text) {
     reader.read("preset", settings.preset);
     reader.read("original", settings.original);
     reader.read("setAside", settings.setAside);
+    reader.read("broughtBack", settings.broughtBack);
     reader.read("welcomed", settings.welcomed);
 
     const Reader automation(reader.child("automation"));
@@ -346,6 +347,7 @@ std::string serializeSettings(const Settings& settings) {
     }
     document["original"] = settings.original;
     document["setAside"] = settings.setAside;
+    document["broughtBack"] = settings.broughtBack;
     document["welcomed"] = settings.welcomed;
     return written(document);
 }
@@ -366,7 +368,7 @@ std::optional<Backup> parseBackup(std::string_view text) {
 
 std::string serializeBackup(const Backup& backup) {
     Json document = Json::parse(serializeSettings(backup.settings));
-    for (const char* name : {"original", "freshLook", "setAside", "welcomed", "preset", "before"}) {
+    for (const char* name : {"original", "freshLook", "setAside", "broughtBack", "welcomed", "preset", "before"}) {
         document.erase(name); // these belong to this computer
     }
     document["options"] = backup.options;

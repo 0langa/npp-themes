@@ -41,6 +41,7 @@
 //   options                          changes every option there and back and logs what did not work
 //   close <menu|themes|dialog>       closes a window
 //   exit                             closes Notepad++
+//   crash                            ends Notepad++ on the spot, before it can save its settings
 
 #include <array>
 #include <atomic>
@@ -812,6 +813,9 @@ void step(const std::string& line) {
     } else if (action == "exit") {
         note("done");
         ::PostMessageW(window, WM_CLOSE, 0, 0);
+    } else if (action == "crash") {
+        note("done");
+        ::TerminateProcess(::GetCurrentProcess(), 0);
     } else if (!action.empty() && action[0] != '#') {
         note("unknown step: " + line);
     }

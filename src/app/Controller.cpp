@@ -197,6 +197,9 @@ void Controller::start(bool early) {
     if (!settings_.theme.empty() && settings_.original.empty()) {
         captureOriginal(true); // the settings came from another computer
     }
+    if (settings_.theme.empty() && !early) {
+        leaveThemeAgain();
+    }
     checkAutomation(true, early);
     if (settings_.theme.empty()) {
         return;
@@ -206,6 +209,26 @@ void Controller::start(bool early) {
         return;
     }
     applyNow();
+}
+
+/// Notepad++ saves its settings when it ends. If that happened unexpectedly, it starts with the theme that was in use
+/// the time before, even if the user has left it since. Then it has to go once more, before its colors are taken for
+/// those from before the plugin.
+void Controller::leaveThemeAgain() {
+    if (!backend_.startedWithTheme()) {
+        if (!settings_.broughtBack.empty()) {
+            settings_.broughtBack.clear();
+            saveSettings();
+        }
+        return;
+    }
+    if (settings_.freshLook) {
+        (void)backend_.useFreshLook();
+    } else if (!settings_.broughtBack.empty()) {
+        backend_.restore(settings_.broughtBack);
+    }
+    palettes_.clear();
+    refreshPalette();
 }
 
 bool Controller::tick(double seconds, bool busy) {
@@ -361,6 +384,7 @@ void Controller::use(const std::string& id) {
             backend_.restore(options);
         }
         settings_.freshLook = false;
+        settings_.broughtBack.clear();
     }
     settings_.theme = id;
     (theme->dark ? settings_.automation.darkTheme : settings_.automation.lightTheme) = id;
@@ -480,6 +504,7 @@ void Controller::useFreshLook() {
     setAside(backend_.captureOptions());
     settings_.theme.clear();
     settings_.preset.clear();
+    settings_.broughtBack.clear();
     settings_.freshLook = true;
     writeSettings();
     applyPending_ = false;
@@ -517,6 +542,7 @@ void Controller::useOriginal(bool everything) {
         settings_.setAside.clear();
     }
     backend_.restore(look);
+    settings_.broughtBack = std::move(look);
     say(everything ? L"Notepad++ looks as it did before the plugin." : L"Your colors from before the plugin are back.");
     saveSettings();
     palettes_.clear();
@@ -528,6 +554,7 @@ void Controller::leave() {
     forgetEdits();
     settings_.theme.clear();
     settings_.preset.clear();
+    settings_.broughtBack.clear();
     saveSettings();
     refreshPalette();
 }
@@ -1159,6 +1186,7 @@ void Controller::useBackup(Backup backup) {
         next.original = settings.original;
         next.freshLook = settings.freshLook;
         next.setAside = settings.setAside;
+        next.broughtBack = settings.broughtBack;
         next.welcomed = true;
         settings = next;
     });

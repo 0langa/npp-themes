@@ -88,8 +88,9 @@ struct Settings : Appearance {
     std::vector<Preset> presets;
     std::string preset;           // the last one used or saved. The look may have changed since
     std::optional<Preset> before; // the look that a preset has replaced, unless another preset has the same
-    std::map<std::string, std::string> original; // how Notepad++ looked before the first change
-    std::map<std::string, std::string> setAside; // what the fresh look has replaced and what has yet to come back
+    std::map<std::string, std::string> original;    // how Notepad++ looked before the first change
+    std::map<std::string, std::string> setAside;    // what the fresh look has replaced and what has yet to come back
+    std::map<std::string, std::string> broughtBack; // the look in the place of the last theme, until that is saved
     bool welcomed{};
 
     friend bool operator==(const Settings&, const Settings&) = default;

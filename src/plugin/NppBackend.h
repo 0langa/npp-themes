@@ -47,6 +47,7 @@ class NppBackend : public Backend {
     [[nodiscard]] Values captureColors(bool afterFreshLook) override;
     [[nodiscard]] Values captureOptions() override;
     void restore(const Values& look) override;
+    [[nodiscard]] bool startedWithTheme() override;
     [[nodiscard]] FreshStart useFreshLook() override;
 
     [[nodiscard]] std::optional<int> option(const NativeOption& option) override;

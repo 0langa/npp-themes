@@ -1,6 +1,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <memory>
 
 #include "Check.h"
 #include "StandIn.h"
@@ -121,6 +122,54 @@ TEST(the_own_look_is_that_of_a_fresh_installation) {
     again.useOriginal(true);
     CHECK(editor.everything() == before);
     CHECK(!again.freshLookInUse() && !again.colorsReplaced() && again.settings().setAside.empty());
+}
+
+/// Notepad++ saves its settings when it ends, the plugin right away.
+TEST(an_unexpected_end_brings_no_theme_back) {
+    Desk desk;
+    auto& editor = desk.editor;
+    const auto before = editor.everything();
+    desk.controller.use("nord");
+    desk.controller.setOption(*findNativeOption("margins.lineNumbers"), 0);
+    editor.setStyles("the plugin's", "the plugin's too");
+    desk.settle();
+    const auto themed = editor.everything();
+    const auto startAfterTheEnd = [&] {
+        desk.controller.flush();
+        editor.restore(themed);
+        editor.themed = true;
+        auto next = std::make_unique<Controller>(editor, desk.folder.path(), builtInThemes());
+        next->start();
+        next->flush();
+        return next;
+    };
+    desk.controller.useFreshLook();
+    auto next = startAfterTheEnd();
+    CHECK(editor.everything() == testing::StandIn::freshLook() && next->freshLookInUse());
+    next->use("nord");
+    next->useOriginal(true); // still leads to the look from before the plugin
+    next->flush();
+    CHECK(editor.everything() == before);
+
+    editor.restore(themed);
+    Controller again(editor, desk.folder.path(), builtInThemes());
+    again.start();
+    CHECK(editor.everything() == before && !again.settings().broughtBack.empty());
+    again.flush();
+    editor.themed = false;
+    Controller last(editor, desk.folder.path(), builtInThemes());
+    last.start();
+    CHECK(editor.everything() == before && last.settings().broughtBack.empty());
+
+    // The user's own choice in dark mode stays, even if the style file is still the plugin's.
+    last.use("nord");
+    last.leave();
+    last.flush();
+    editor.themed = true;
+    const int restored = editor.restored;
+    Controller after(editor, desk.folder.path(), builtInThemes());
+    after.start();
+    CHECK(editor.restored == restored && after.active() == nullptr);
 }
 
 TEST(the_own_look_works_without_a_theme) {

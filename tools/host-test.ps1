@@ -197,6 +197,13 @@ if ($presets.Count -eq 6 -and $looks.Count -eq 6) {
     } else {
         $problems.Add("8-turn: $($turn.Count) states instead of 2, $($looksAtNight.Count) looks instead of 2")
     }
+    $crashed = @(Invoke-Script '9-after-a-crash')
+    if ($crashed.Count -eq 1) {
+        Assert-Same $crashed[0] $first[0] 'Undone before a crash'
+        Assert-SameLook (Get-Lines '9-after-a-crash' '^look ') $untouched 'Undone before a crash'
+    } else {
+        $problems.Add("9-after-a-crash: $($crashed.Count) states instead of 1")
+    }
     $listed = "$(Get-Lines '8-turn' '^commands ')"
     Assert ($listed -match '\|\*&3  night\|') "Menu of the presets at night: $listed"
 } else {

@@ -308,6 +308,7 @@ TEST(settings_survive_the_round_trip) {
     settings.original = {{"mode", "2"}};
     settings.freshLook = true;
     settings.setAside = {{"option.tabs.compact", "0"}};
+    settings.broughtBack = {{"mode", "1"}};
     settings.welcomed = true;
     Preset preset;
     static_cast<Appearance&>(preset) = settings;
@@ -323,7 +324,7 @@ TEST(settings_survive_the_round_trip) {
     CHECK(!parsePreset(serializeSettings(settings)) && !parsePreset("nonsense") && !parsePreset("[1]"));
     const Settings moved = parseBackup(serializeBackup({settings, {}, "Arial", {}}))->settings;
     CHECK(moved.favorites == settings.favorites && moved.original.empty() && !moved.freshLook &&
-          moved.setAside.empty());
+          moved.setAside.empty() && moved.broughtBack.empty());
     CHECK(moved.presets == settings.presets && moved.preset.empty() && !moved.before);
 }
 

@@ -1,0 +1,7 @@
+# Notepad++ starts with the theme that it had saved last. The plugin has taken that away since, so it has to go again.
+place 40 40 1300 820
+wait 1500
+state
+look
+picture main 20-after-a-crash.png
+exit

@@ -534,6 +534,13 @@ void NppBackend::restore(const Values& look) {
     (void)change(look);
 }
 
+/// Reads it from what Notepad++ saved last, because its dialogs take longer to answer.
+bool NppBackend::startedWithTheme() {
+    const std::string selected = "darkThemeName=\"" + toUtf8(styleName) + ".xml\"";
+    return host_.darkMode() &&
+           readFile(host_.settingsFolder() / L"config.xml").value_or("").find(selected) != std::string::npos;
+}
+
 Backend::FreshStart NppBackend::useFreshLook() {
     const Busy busy(busy_);
     if (earlierStyles_.empty()) { // a theme is in use

@@ -182,6 +182,7 @@ class Controller {
     bool addTheme(Theme theme);
     [[nodiscard]] std::optional<std::map<std::string, std::string>> addThemes(std::vector<Theme> themes);
     void setOptions(const Backend::Values& options, const std::string& dialogFont);
+    void leaveThemeAgain();
     void keepLook();
     [[nodiscard]] bool adopt(const Preset& look);
     void usePreset(SharedPreset shared);

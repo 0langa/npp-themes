@@ -53,6 +53,9 @@ class StandIn : public Backend {
             }
         }
     }
+    bool startedWithTheme() override {
+        return themed;
+    }
     FreshStart useFreshLook() override {
         FreshStart start{everything(), problem};
         std::erase_if(start.light, [](const auto& entry) { return !entry.first.starts_with("light."); });
@@ -161,6 +164,7 @@ class StandIn : public Backend {
     bool windowsDark{};
     int minutes{12 * 60};
     bool needsRestart{};
+    bool themed{};
     std::wstring font{L"Segoe UI"};
     std::vector<std::filesystem::path> themeFolders;
 
