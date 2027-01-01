@@ -562,17 +562,28 @@ TEST(colors_can_be_picked) {
 
 TEST(the_keyboard_reaches_everything) {
     Stage stage;
+    stage.controller.savePreset("Work");
+    stage.controller.use("nord");
+    for (const Page page : {Page::Presets, Page::Automatic}) {
+        stage.window.pages().show(page);
+        stage.rest();
+        std::set<WidgetId> reached;
+        const auto count = stage.window.ui().widgets().size();
+        for (std::size_t i = 0; i < count * 2; ++i) {
+            stage.press(VK_TAB);
+            reached.insert(stage.window.ui().focused());
+        }
+        for (const auto& widget : stage.window.ui().widgets()) {
+            CHECK(!widget.focusable || !widget.enabled || reached.contains(widget.id));
+        }
+    }
+    stage.window.pages().show(Page::Presets);
+    stage.rest();
+    stage.window.ui().focus(stage.find(L"Preset Work")->id);
+    stage.press(VK_RETURN);
+    CHECK(stage.controller.settings().theme.empty());
     stage.window.pages().show(Page::Automatic);
     stage.rest();
-    std::set<WidgetId> reached;
-    const auto count = stage.window.ui().widgets().size();
-    for (std::size_t i = 0; i < count * 2; ++i) {
-        stage.press(VK_TAB);
-        reached.insert(stage.window.ui().focused());
-    }
-    for (const auto& widget : stage.window.ui().widgets()) {
-        CHECK(!widget.focusable || !widget.enabled || reached.contains(widget.id));
-    }
     stage.window.ui().focus(stage.find(L"With Windows")->id);
     stage.press(VK_SPACE);
     CHECK(stage.controller.settings().automation.mode == Automation::Mode::FollowWindows);
