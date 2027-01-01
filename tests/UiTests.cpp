@@ -76,7 +76,7 @@ TEST(every_page_draws_in_every_kind_of_theme) {
 TEST(things_of_the_same_name_are_told_apart) {
     Stage stage;
     stage.controller.use("nord");
-    for (const char* name : {"Nord", "save", "More for Nord"}) {
+    for (const char* name : {"Nord", "save", "more.Nord", "Nord.remove", "own.Nord"}) {
         stage.controller.saveLayout(name);
         stage.controller.savePreset(name);
     }

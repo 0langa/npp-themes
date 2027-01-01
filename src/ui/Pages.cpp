@@ -652,7 +652,7 @@ void Pages::presetGrid(Ui& ui, const std::vector<Preset>& presets, const Preset&
 void Pages::presetCard(Ui& ui, const Rect& area, const Preset& preset, bool shown) {
     const std::wstring name = fromUtf8(preset.name);
     const Rect moreArea{area.right() - 38, pictureOn(area).bottom() + 8, 30, 30};
-    const auto more = ui.contact("preset.more." + preset.name, moreArea, WidgetRole::Button, L"More for " + name);
+    const auto more = ui.contact("more.preset." + preset.name, moreArea, WidgetRole::Button, L"More for " + name);
     const auto card = ui.contact("preset." + preset.name, area, WidgetRole::Card, L"Preset " + name, shown);
     if (ui.visible(area)) {
         const auto& colors = ui.colors();
@@ -1150,7 +1150,8 @@ void Pages::layoutCards(Ui& ui) {
         Ui::Contact remove{};
         const Rect removeArea{card.right() - 32, card.bottom() - 32, 28, 28};
         if (mine) {
-            remove = ui.contact(key + ".remove", removeArea, WidgetRole::Button, L"Delete the layout " + name);
+            remove = ui.contact("layout.remove." + layout.name, removeArea, WidgetRole::Button,
+                                L"Delete the layout " + name);
         }
         const auto state = ui.contact(key, card, WidgetRole::Card, L"Layout " + name);
         if (ui.visible(card)) {
