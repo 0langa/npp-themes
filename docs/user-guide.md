@@ -34,7 +34,7 @@ A preset keeps a whole look under one name: theme, accent color, window, toolbar
 - If a preset replaces a look that is not saved in any, *Bring it back* returns to that one.
 - A preset goes with its theme. If you change a color of the theme, the preset has the new color too.
 - Options that are about what Notepad++ does stay as they are, such as closing a tab with a double-click or previews of documents.
-- The **three dots** on a card rename the preset, move it to the front, export or delete it, or use it during the day or at night.
+- The **three dots** on a card give the preset the present look, rename it, move it to the front, export or delete it, or use it during the day or at night.
 - *Import…* reads a preset that someone has exported. If its theme is their own, it comes along.
 
 The Plugins menu lists the first nine presets, and each of these places can have a [key](#keyboard-shortcuts).
