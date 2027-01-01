@@ -153,8 +153,12 @@ $typed = Get-Lines '1-first-start' '^documents '
 Assert ("$typed" -eq 'documents 2 focus=caret') "Typing: $typed"
 $options = Get-Lines '2-restart' '^options '
 Assert ("$options" -match 'failed=0$') "Options: $options"
-$texts = Get-Lines '2-restart' '^texts '
-Assert (@($texts -match '^texts entries=[1-9]\d* blank=0$').Count -eq 4) "Menus: $($texts -join ', ')"
+if (Get-Lines '2-restart' '^menu left out') {
+    Write-Host '  Menus are not tested here, only in Windows Sandbox and on GitHub. tests\MenuFade.h explains why.'
+} else {
+    $texts = Get-Lines '2-restart' '^texts '
+    Assert (@($texts -match '^texts entries=[1-9]\d* blank=0$').Count -eq 4) "Menus: $($texts -join ', ')"
+}
 
 Write-Host 'Third start'
 $third = @(Invoke-Script '3-undone')

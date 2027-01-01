@@ -29,7 +29,7 @@ If the user has changed `stylers.xml`, it no longer has the styles of a fresh in
 
 All of it is taken away again before Notepad++ closes and when a theme is turned off.
 
-Menus have one more problem. Before Windows fades a menu in, it has the entries drawn into a device context that all programs share. If any program deletes that context by mistake, menus open white in every program until Windows is restarted, and an entry only appears when the mouse is over it. `MenuPainter` notices a menu that opened without having been drawn, and has it drawn once more without the fade.
+Menus have one more problem. Before Windows fades a menu in, it has the entries drawn into a device context that all programs share. If several programs open menus at the same moment and one of them ends soon after, Windows may delete that context along with it. From then on, menus open white in every program until the user signs out, and an entry only appears when the mouse is over it. `MenuPainter` notices a menu that opened without having been drawn, and has it drawn once more without the fade. A few Notepad++ that are tested side by side are enough to cause it, on hidden desktops too, so the tests open fading menus only on GitHub's machines and in Windows Sandbox.
 
 ## Styles of 90 languages
 

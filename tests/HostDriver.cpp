@@ -10,7 +10,8 @@
 //   insert <text>                    writes at the caret
 //   keymenu <letter>                 opens a menu as Alt and the letter do
 //   textmenu                         opens the menu of the text area as a right click does
-//   endmenu                          closes the menu
+//   endmenu                          closes the menu. Where a test may not open menus (MenuFade.h), all steps from
+//                                    the opening to this one are left out.
 //   syscommand <number>              for example 61488 to maximize
 //   post <main|themes> <message> <first> <second>   posts a message to one of the two windows
 //   windows                          writes to the log which of the two are on the screen
@@ -56,6 +57,7 @@
 #include <psapi.h>
 #include <uiautomation.h>
 
+#include "MenuFade.h"
 #include "PluginInterface.h"
 #include "Png.h"
 #include "Scintilla.h"
@@ -588,6 +590,10 @@ void step(const std::string& line) {
     } else if (action == "insert") {
         const auto text = rest();
         ::SendMessageW(host.currentEditor(), SCI_REPLACESEL, 0, reinterpret_cast<LPARAM>(text.c_str()));
+    } else if ((action == "keymenu" || action == "textmenu") && testing::menusFade() && !testing::disposableWindows()) {
+        note("menu left out");
+        while (position < script.size() && script[position++] != "endmenu") {
+        }
     } else if (action == "keymenu") {
         const auto letter = rest();
         ::PostMessageW(window, WM_SYSCOMMAND, SC_KEYMENU, letter.empty() ? 0 : letter[0]);

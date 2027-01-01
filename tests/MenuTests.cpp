@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iostream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -13,6 +14,7 @@
 
 #include "Check.h"
 #include "HiddenDesktop.h"
+#include "MenuFade.h"
 #include "core/BuiltInThemes.h"
 #include "host/MenuPainter.h"
 
@@ -212,22 +214,15 @@ class MenuOwner {
     static inline MenuOwner* opening_{};
 };
 
-/// Whether menus fade in here. GitHub's machines are set up that way first.
-[[nodiscard]] bool menusFade() {
-    const bool mayChange = ::GetEnvironmentVariableW(L"GITHUB_ACTIONS", nullptr, 0) != 0;
-    for (const auto& [get, set] :
-         {std::pair{SPI_GETUIEFFECTS, SPI_SETUIEFFECTS}, std::pair{SPI_GETMENUANIMATION, SPI_SETMENUANIMATION},
-          std::pair{SPI_GETMENUFADE, SPI_SETMENUFADE}}) {
-        if (mayChange) {
-            ::SystemParametersInfoW(set, 0, reinterpret_cast<void*>(TRUE), 0);
-        }
-        BOOL on = FALSE;
-        ::SystemParametersInfoW(get, 0, &on, 0);
-        if (on == FALSE) {
-            return false;
-        }
+/// Makes sure that menus fade in. False where a test must not let them.
+[[nodiscard]] bool letMenusFade() {
+    if (!testing::disposableWindows()) {
+        return false;
     }
-    return true;
+    for (const UINT setting : {SPI_SETUIEFFECTS, SPI_SETMENUANIMATION, SPI_SETMENUFADE}) {
+        ::SystemParametersInfoW(setting, 0, reinterpret_cast<void*>(TRUE), 0);
+    }
+    return testing::menusFade();
 }
 
 const std::wstring longer = L"An entry with much more text than any other in this menu";
@@ -304,7 +299,8 @@ TEST(a_long_entry_of_a_menu_keeps_all_of_its_text) {
 
 TEST(a_menu_is_drawn_even_if_windows_cannot_fade_it_in) {
     onHiddenDesktop([] {
-        if (!menusFade()) {
+        if (!letMenusFade()) {
+            std::cout << "left out, menus may not fade in here\n";
             return;
         }
         MenuOwner owner;
