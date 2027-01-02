@@ -19,6 +19,8 @@ constexpr int openPreferences = 48011;           // IDM_SETTING_PREFERENCE
 constexpr int openStyleConfigurator = 46001;     // IDM_LANGSTYLE_CONFIG_DLG
 constexpr UINT_PTR stayHiddenId = 1;
 constexpr int firstVersionWithoutPopup = 8890;
+// Before this one, the buttons beside the labels for content and for dialogs each change the color of the other.
+constexpr int firstVersionWithRightLabels = 8800;
 
 [[nodiscard]] std::wstring className(HWND window) {
     wchar_t buffer[64]{};
@@ -420,11 +422,12 @@ bool HostDialogs::setColors(const HostColors& colors) {
         int label;
         HostColor color;
     };
-    constexpr Entry entries[] = {
-        {controls::colorContent, HostColor::Content},
+    const bool mixedUp = host_.version() < firstVersionWithRightLabels;
+    const Entry entries[] = {
+        {mixedUp ? controls::colorDialog : controls::colorContent, HostColor::Content},
         {controls::colorHover, HostColor::Hover},
         {controls::colorControl, HostColor::Control},
-        {controls::colorDialog, HostColor::Dialog},
+        {mixedUp ? controls::colorContent : controls::colorDialog, HostColor::Dialog},
         {controls::colorError, HostColor::Error},
         {controls::colorText, HostColor::Text},
         {controls::colorDarkerText, HostColor::DarkerText},

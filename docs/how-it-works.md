@@ -6,7 +6,7 @@ For people who want to change the code, or to know what the plugin does to their
 
 In dark mode, Notepad++ draws its window with twelve colors that the user can customize under *Preferences > Dark Mode*. There is no plugin message to set them, but the Preferences dialog applies and saves a change at once. `HostDialogs` creates that dialog without letting it appear and operates its controls with the same messages a user's clicks cause. Notepad++ does the rest, exactly as if the user had done it.
 
-The controls are found by number. Notepad++'s translation files use the same numbers, so they cannot change without breaking every translation. They were the same in all 13 versions compared, from 8.5.8 to 8.9.9.1. Every access checks that the control exists and is of the right kind. An option that is missing in a version does not show up in the theme window.
+The controls are found by number. Notepad++'s translation files use the same numbers, so they cannot change without breaking every translation. They were the same in all 13 versions compared, from 8.5.8 to 8.9.9.1. What they do has changed once: before 8.8, the buttons for the colors of content and dialogs stood beside each other's label. Every access checks that the control exists and is of the right kind. An option that is missing in a version does not show up in the theme window.
 
 Style files work the same way: the plugin writes `themes\NppThemes.xml` and selects it in the hidden Style Configurator. It never writes to the user's `stylers.xml`.
 
