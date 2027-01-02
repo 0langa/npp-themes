@@ -4,8 +4,8 @@
 
 #include <windows.h>
 
-// Windows' error sound is heard by whoever works on this computer, even if it comes from a hidden desktop. Tests keep
-// it quiet and take it for a fault, because nothing in the plugin should make Windows beep.
+// The sounds of Windows are heard by whoever works on this computer, even if they come from a hidden desktop. Tests
+// keep them quiet and compare them with what they expect: an answer to input that is not accepted, and nothing else.
 
 namespace nppthemes::testing {
 

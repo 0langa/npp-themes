@@ -17,6 +17,8 @@ inline std::vector<Test>& tests() {
     return all;
 }
 inline int failures = 0;
+/// How often Windows would have beeped. A test that expects it takes the number back.
+inline int sounds = 0;
 
 struct Registration {
     Registration(const char* name, std::function<void()> run) {

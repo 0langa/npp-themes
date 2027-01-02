@@ -48,4 +48,4 @@ A theme names 26 roles such as keyword, string or tag. `StyleMap` assigns each o
 
 `tools/theme-tool` imports and checks themes on the command line. `tests/ui-host` shows the theme window without Notepad++ or draws its pages into pictures. `tools/host-test.ps1` runs the plugin in a real Notepad++, CI does so with several versions.
 
-Tests run silently next to someone's work. If anything in them makes Windows beep, `tests/Silence.h` keeps that quiet and the test fails.
+Tests run silently next to someone's work. If anything in them makes Windows beep, `tests/Silence.h` keeps that quiet and counts it. A sound that a test does not expect is a fault, and so is one that is missing where input was not accepted.

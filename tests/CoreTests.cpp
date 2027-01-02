@@ -480,12 +480,9 @@ TEST(files_are_replaced_completely) {
 } // namespace
 } // namespace nppthemes
 
-static int sounds = 0;
-
 TEST(tests_are_silent_but_notice_a_sound) {
     ::MessageBeep(MB_OK);
-    CHECK(sounds == 1);
-    sounds = 0;
+    CHECK(std::exchange(nppthemes::testing::sounds, 0) == 1);
 }
 
 /// Runs all tests, those with a word in their name (`unit-tests slider`) or every fourth one (`unit-tests 1/4`), so

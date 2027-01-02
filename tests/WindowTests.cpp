@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <ole2.h>
@@ -223,23 +224,48 @@ TEST(half_typed_text_survives_scrolling_and_closing) {
     });
 }
 
-TEST(shortcuts_that_mean_nothing_in_a_field_are_quiet) {
-    onHiddenDesktop([] { // main() takes a sound for a fault
-        OpenWindow stage(Page::Themes);
+TEST(what_is_not_accepted_gets_an_answer) {
+    onHiddenDesktop([] {
+        using testing::sounds;
+        OpenWindow stage(Page::Toolbar);
+        const auto type = [&stage](WidgetId field, const wchar_t* text) {
+            stage.focus(field);
+            stage.type("1");
+            ::SetWindowTextW(::GetFocus(), text);
+            stage.press(VK_RETURN);
+        };
+        // A key that a text field does not know. Those that it knows make no sound.
         stage.focus(stage.window.ui().id("search"));
-        stage.type("nord");
-        const HWND edit = ::GetFocus();
-        for (WPARAM letter = 1; letter < VK_SPACE; ++letter) {
-            const bool used = std::string_view("CHVXZ").find(static_cast<char>('A' - 1 + letter)) != std::string::npos;
-            if (!used) { // those would change the text or the clipboard
-                ::SendMessageW(edit, WM_CHAR, letter, 1);
-            }
+        stage.type("tab");
+        for (const WPARAM key : {VK_RETURN, VK_TAB, VK_ESCAPE, 1}) {
+            ::SendMessageW(::GetFocus(), WM_CHAR, key, 1);
         }
+        CHECK(sounds == 0);
+        ::SendMessageW(::GetFocus(), WM_CHAR, 'N' - 'A' + 1, 1);
+        CHECK(std::exchange(sounds, 0) == 1 && OpenWindow::textIn(::GetFocus()) == L"tab");
+        stage.press(VK_ESCAPE);
+
+        // Text where only numbers make sense.
+        stage.window.pages().search({});
         stage.settle();
-        CHECK(OpenWindow::textIn(edit) == L"nord" && ::GetFocus() == edit);
-        // What was typed can be taken back.
-        ::SendMessageW(edit, WM_CHAR, 'Z' - 'A' + 1, 1);
-        CHECK(OpenWindow::textIn(edit) != L"nord");
+        const auto* length = findNativeOption("tabs.labelLength");
+        type(stage.window.ui().id("tabs.labelLength"), L"12");
+        CHECK(stage.editor.optionText(*length) == L"12" && sounds == 0);
+        type(stage.window.ui().id("tabs.labelLength"), L"twelve");
+        CHECK(stage.editor.optionText(*length) == L"12" && std::exchange(sounds, 0) == 1);
+
+        // Something that is no color, and no name at all.
+        stage.controller.duplicate("nord");
+        stage.window.pages().show(Page::Colors);
+        stage.settle();
+        const Theme before = *stage.controller.active();
+        stage.window.perform({.id = stage.window.ui().id("color.accent")});
+        stage.settle();
+        type(stage.window.ui().id("colorPickerValue"), L"blue");
+        CHECK(std::exchange(sounds, 0) == 1);
+        stage.press(VK_ESCAPE); // closes the color picker
+        type(stage.window.ui().id("colors.name"), L"");
+        CHECK(std::exchange(sounds, 0) == 1 && serializeTheme(*stage.controller.active()) == serializeTheme(before));
     });
 }
 

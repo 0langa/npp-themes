@@ -45,6 +45,7 @@ $sample = Join-Path $work 'sample.py'
 "import re`n`n# A comment`ndef first(name: str) -> int:`n    return len(name) + 42`n" | Set-Content -LiteralPath $sample -Encoding utf8
 
 $problems = [System.Collections.Generic.List[string]]::new()
+$sounds = [System.Collections.Generic.List[string]]::new()
 function Assert([bool]$Condition, [string]$Message) {
     if (-not $Condition) {
         $script:problems.Add($Message)
@@ -71,8 +72,11 @@ function Invoke-Script([string]$Script) {
     Copy-Item -LiteralPath $log -Destination (Join-Path $work "log-$Script.txt") -ErrorAction SilentlyContinue
     $lines | ForEach-Object { Write-Host "  $_" }
     Assert ($lines -contains 'done') "${Script}: the script did not reach its end"
-    foreach ($line in $lines -match '^(could not|no window|no command|unknown step|exception|sound)') {
+    foreach ($line in $lines -match '^(could not|no window|no command|unknown step|exception)') {
         $script:problems.Add("${Script}: $line")
+    }
+    foreach ($line in $lines -match '^sound') {
+        $script:sounds.Add("${Script}: $line")
     }
     # "state name=value name=value ..."
     @($lines -match '^state ' | ForEach-Object {
@@ -261,6 +265,9 @@ if ($env:GITHUB_ACTIONS) {
         $problems.Add("4-high-contrast: $($contrast.Count) states instead of 3")
     }
 }
+
+# Windows answers a key that a text field does not know. Nothing else may make a sound.
+Assert (($sounds -join '; ') -eq '1-first-start: sound 0 after chord n') "Sounds: $($sounds -join '; ')"
 
 if ($problems.Count -gt 0) {
     $problems | ForEach-Object { Write-Host "PROBLEM $_" }

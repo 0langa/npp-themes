@@ -210,7 +210,11 @@ void Pages::draw(Ui& ui, Size size) {
     themeMenu(ui);
     presetMenu(ui);
 
+    if (auto complaint = ui.takeComplaint()) {
+        controller_.say(std::move(*complaint), true);
+    }
     if (auto message = controller_.takeMessage()) {
+        alert_ = message->problem;
         message_ = std::move(message);
         messageSince_ = time_;
     }
@@ -829,9 +833,12 @@ void Pages::colorHeader(Ui& ui) {
     float y = side.y;
     if (own) {
         std::wstring name = fromUtf8(theme->name);
-        if (ui.textField("colors.name", {side.x, y, side.w, 34}, L"Name of the theme", L"Name", name, false) &&
-            !name.empty()) {
-            controller_.rename(toUtf8(name));
+        if (ui.textField("colors.name", {side.x, y, side.w, 34}, L"Name of the theme", L"Name", name, false)) {
+            if (name.empty()) {
+                controller_.say(L"A theme needs a name.", true);
+            } else {
+                controller_.rename(toUtf8(name));
+            }
         }
         y += 40;
         canvas.text(L"Your own theme. Changes are saved as you make them.", {side.x, y, side.w, 34},
@@ -985,7 +992,11 @@ void Pages::nativeRow(Ui& ui, const NativeOption& option) {
     if (option.kind == NativeOption::Kind::Text) {
         auto text = backend.optionText(option);
         if (text && ui.textRow(key, option.label, hint, *text)) {
-            controller_.setOptionText(option, *text);
+            if (text->find_first_not_of(L"0123456789 ") == std::wstring::npos) {
+                controller_.setOptionText(option, *text);
+            } else {
+                controller_.say(L"Only numbers are possible here.", true);
+            }
         }
         return;
     }

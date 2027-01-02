@@ -894,7 +894,11 @@ Ui::NameAnswer Ui::nameRow(std::string_view key, std::wstring_view label, std::w
         drawAgain();
         return NameAnswer::Canceled;
     }
-    if (blank || !(pressed || (typed && typedFinished_ && typedByEnter_))) {
+    const bool entered = typed && typedFinished_ && typedByEnter_;
+    if (entered && blank) {
+        complaint_ = L"A name is missing.";
+    }
+    if (blank || !(pressed || entered)) {
         return NameAnswer::None;
     }
     name = name.substr(first, name.find_last_not_of(L' ') - first + 1);
@@ -1245,6 +1249,8 @@ void Ui::drawColorPicker(const Rect& area, WidgetId widget, Color value, std::sp
         if (const auto color = parseColor(typed)) {
             picked_ = {widget, *color};
             animating_ = true;
+        } else if (!typed.empty()) {
+            complaint_ = L"That is not a color. Enter one like #7bd88f.";
         }
     }
 

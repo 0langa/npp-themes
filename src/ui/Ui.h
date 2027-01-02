@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "core/Theme.h"
@@ -153,6 +154,10 @@ class Ui {
     /// `byEnter` when Enter ended the typing rather than a click elsewhere.
     void textChanged(const std::wstring& text, bool finished, bool byEnter = false);
     void cancelText();
+    /// Why something that was typed has not been accepted, once.
+    [[nodiscard]] std::optional<std::wstring> takeComplaint() {
+        return std::exchange(complaint_, std::nullopt);
+    }
     /// Whether Escape closes something in the window rather than the window itself.
     [[nodiscard]] bool wantsEscape() const {
         return popup_ != 0 || nameRow_ != 0;
@@ -342,6 +347,7 @@ class Ui {
     std::optional<std::pair<WidgetId, std::wstring>> typed_;
     bool typedFinished_{};
     bool typedByEnter_{};
+    std::optional<std::wstring> complaint_;
     WidgetId canceledText_{}; // the field that Escape was pressed in
     WidgetId nameRow_{};      // on display since the last frame
     bool nameRowShown_{};

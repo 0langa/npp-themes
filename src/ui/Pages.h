@@ -46,6 +46,10 @@ class Pages {
     [[nodiscard]] std::optional<Request> takeRequest() {
         return std::exchange(request_, std::nullopt);
     }
+    /// Whether a message about a problem has just appeared, which calls for a sound as well.
+    [[nodiscard]] bool takeAlert() {
+        return std::exchange(alert_, false);
+    }
     void search(std::wstring words) {
         search_ = std::move(words);
     }
@@ -129,6 +133,7 @@ class Pages {
     std::optional<Request> request_;
     std::optional<Controller::Message> message_;
     double messageSince_{};
+    bool alert_{};
     double time_{};
 
   public:
