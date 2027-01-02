@@ -1,0 +1,23 @@
+# Notepad++ can go to the notification area instead of the taskbar. The theme window has to go and to come back with it.
+place 40 40 1300 820
+wait 800
+run Themes and layout
+wait 1500
+windows
+syscommand 61472
+wait 800
+windows
+# A click on the icon.
+post main 1078 0 514
+wait 800
+windows
+# Closed, it stays closed, and the text has the keyboard again.
+close themes
+wait 500
+focus
+syscommand 61472
+wait 500
+post main 1078 0 514
+wait 500
+windows
+exit

@@ -1,0 +1,60 @@
+{
+  "name": "Ayu Dark",
+  "author": "Ike Ku",
+  "license": "MIT",
+  "source": "https://github.com/ayu-theme/vscode-ayu",
+  "type": "dark",
+  "colors": {
+    "background": "#10141c",
+    "foreground": "#bfbdb6",
+    "accent": "#e6b450",
+    "window": "#0d1017",
+    "bar": "#090b10",
+    "border": "#242936",
+    "icons": "#e6b450",
+    "selection": "#1b3a5b",
+    "currentLine": "#171c26",
+    "caret": "#e6b450",
+    "lineNumber": "#565b66",
+    "indentGuide": "#242935"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#5a6673",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#5a6673",
+      "style": "italic"
+    },
+    "docTag": "#ff8f40",
+    "string": "#aad94c",
+    "escape": "#95e6cb",
+    "regex": "#95e6cb",
+    "number": "#d2a6ff",
+    "constant": "#d2a6ff",
+    "keyword": "#ff8f40",
+    "type": "#59c2ff",
+    "function": "#ffb454",
+    "builtin": "#f07178",
+    "variable": "#bfbdb6",
+    "property": "#39bae6",
+    "operator": "#f29668",
+    "preprocessor": "#ff8f40",
+    "tag": "#39bae6",
+    "attribute": "#ffb454",
+    "heading": {
+      "color": "#ffb454",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#39bae6",
+      "style": "underline"
+    },
+    "label": "#e6b450",
+    "error": "#d95757",
+    "added": "#70bf56",
+    "removed": "#f26d78",
+    "changed": "#e6b673"
+  }
+}

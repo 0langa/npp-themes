@@ -1,0 +1,51 @@
+{
+  "name": "Nord",
+  "author": "Arctic Ice Studio and Sven Greb",
+  "license": "MIT",
+  "source": "https://www.nordtheme.com",
+  "type": "dark",
+  "colors": {
+    "background": "#2e3440",
+    "foreground": "#d8dee9",
+    "accent": "#88c0d0",
+    "window": "#292e39",
+    "bar": "#242933",
+    "border": "#434c5e",
+    "mutedText": "#c7cdd8",
+    "icons": "#88c0d0",
+    "selection": "#434c5e",
+    "currentLine": "#353c4a",
+    "caret": "#d8dee9",
+    "lineNumber": "#677691",
+    "indentGuide": "#434c5e"
+  },
+  "syntax": {
+    "comment": "#7b88a1",
+    "docComment": "#7b88a1",
+    "docTag": "#8fbcbb",
+    "string": "#a3be8c",
+    "escape": "#ebcb8b",
+    "regex": "#ebcb8b",
+    "number": "#b48ead",
+    "constant": "#81a1c1",
+    "keyword": "#81a1c1",
+    "type": "#8fbcbb",
+    "function": "#88c0d0",
+    "builtin": "#88c0d0",
+    "variable": "#d8dee9",
+    "property": "#8fbcbb",
+    "operator": "#81a1c1",
+    "preprocessor": "#81a1c1",
+    "tag": "#81a1c1",
+    "attribute": "#8fbcbb",
+    "heading": {
+      "color": "#88c0d0",
+      "style": "bold"
+    },
+    "link": "#a3be8c",
+    "error": "#d57780",
+    "added": "#a3be8c",
+    "removed": "#d57780",
+    "changed": "#ebcb8b"
+  }
+}

@@ -1,32 +1,11 @@
-# Security Policy
+# Security
 
-## Supported versions
+Please report a vulnerability through [private vulnerability reporting](https://github.com/0langa/npp-themes/security/advisories/new) and not in a public issue. Name the versions of the plugin, Notepad++ and Windows, and the steps to reproduce it. The latest release gets fixes.
 
-Until 1.0, only latest preview release receives security fixes. After 1.0, latest minor release receives fixes; older releases may receive critical fixes when practical.
+What is worth knowing about the plugin's security:
 
-## Reporting vulnerability
-
-Do not open public issue for suspected vulnerability involving arbitrary code execution, path escape, unsafe configuration writes, or data loss.
-
-Use GitHub private vulnerability reporting for this repository. Include:
-
-- Affected NppThemes and Notepad++ versions.
-- Architecture and Windows version.
-- Reproduction steps or proof of concept.
-- Expected impact.
-- Suggested mitigation, if known.
-
-No credentials, private documents, or unrelated log content should be included.
-
-## Security posture
-
-- Plugin executes inside Notepad++ process and is high trust.
-- Stable code uses documented Notepad++ and Scintilla APIs only.
-- Core operation is local-only; no telemetry or runtime network access.
-- Profile imports are size- and nesting-limited and schema-validated.
-- XML output escapes content through pugixml.
-- Configuration writes use temp file, backup, and atomic replacement.
-- Settings and generated themes are restricted to host-provided configuration roots.
-- Releases are built in GitHub Actions and include SHA-256 checksums and build provenance attestations.
-
-Detailed trust boundaries and controls: [docs/threat-model.md](docs/threat-model.md).
+- It runs inside Notepad++ with the same rights as Notepad++.
+- It never uses the network and collects nothing.
+- It writes only to its own settings folder, to `themes\NppThemes.xml` in Notepad++'s settings, to files you choose when you save something, and copies an imported `.xml` theme into Notepad++'s `themes` folder.
+- Theme files are data. They can set colors and nothing else.
+- Releases are built by GitHub Actions from the tagged source, with checksums and a build attestation.

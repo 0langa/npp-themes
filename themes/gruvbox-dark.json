@@ -1,0 +1,65 @@
+{
+  "name": "Gruvbox Dark",
+  "author": "Pavel Pertsev",
+  "license": "MIT",
+  "source": "https://github.com/morhetz/gruvbox",
+  "type": "dark",
+  "colors": {
+    "background": "#282828",
+    "foreground": "#ebdbb2",
+    "accent": "#fe8019",
+    "window": "#1f2223",
+    "bar": "#1a1c1d",
+    "hover": "#32302f",
+    "border": "#504945",
+    "link": "#83a598",
+    "icons": "#fabd2f",
+    "selection": "#504945",
+    "currentLine": "#32302f",
+    "caret": "#ebdbb2",
+    "lineNumber": "#7c6f64",
+    "foldLines": "#7c6f64",
+    "indentGuide": "#504945",
+    "whitespace": "#504945",
+    "brace": "#fe8019"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#928374",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#928374",
+      "style": "italic"
+    },
+    "docTag": "#8ec07c",
+    "string": "#b8bb26",
+    "escape": "#fe8019",
+    "regex": "#fe8019",
+    "number": "#d3869b",
+    "constant": "#d3869b",
+    "keyword": "#fb4934",
+    "type": "#fabd2f",
+    "function": "#8ec07c",
+    "builtin": "#fe8019",
+    "variable": "#83a598",
+    "property": "#8ec07c",
+    "operator": "#ebdbb2",
+    "preprocessor": "#8ec07c",
+    "tag": "#83a598",
+    "attribute": "#fabd2f",
+    "heading": {
+      "color": "#b8bb26",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#83a598",
+      "style": "underline"
+    },
+    "label": "#fb4934",
+    "error": "#fb4934",
+    "added": "#b8bb26",
+    "removed": "#fb4934",
+    "changed": "#fe8019"
+  }
+}

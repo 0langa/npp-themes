@@ -1,0 +1,81 @@
+# The first start of the plugin in an untouched Notepad++. The theme window opens by itself.
+place 40 40 1300 820
+wait 1000
+state
+look
+picture main 01-original.png
+# Typing in the theme window must not reach Notepad++'s shortcuts.
+click Search everything
+wait 400
+type caret
+wait 400
+chord n
+wait 400
+documents
+press Themes
+wait 300
+press Modern Dark
+wait 800
+state
+picture main 02-dark.png
+picture themes 03-window.png
+press Modern Light
+wait 800
+state
+picture main 04-light.png
+# In an open list, letters find an entry far down.
+press Text area
+wait 300
+press Font
+wait 400
+type segoe ui
+wait 400
+press Segoe UI
+wait 800
+press Font
+wait 400
+type as set
+wait 400
+press As set in Notepad++
+wait 800
+press Window
+wait 300
+press Merged with the menu
+wait 600
+state
+picture main 05-merged.png
+strip
+wait 500
+keymenu e
+wait 700
+picture menu 06-menu.png
+screen menu 06-menu-on-screen.png
+endmenu
+wait 300
+press Themes
+wait 300
+press Dracula
+wait 800
+picture main 07-dracula.png
+# A copy under another name. The name is typed and confirmed with Enter.
+press Save as…
+wait 400
+type my dracula
+wait 400
+key 13
+wait 800
+picture themes 07-saved.png
+command 43001
+wait 1000
+picture dialog 08-find.png
+close dialog
+wait 300
+syscommand 61488
+wait 800
+state
+picture main 09-maximized.png
+syscommand 61728
+wait 600
+close themes
+wait 300
+exit

@@ -1,0 +1,54 @@
+{
+  "name": "Kanagawa Dragon",
+  "author": "Tommaso Laurenzi",
+  "license": "MIT",
+  "source": "https://github.com/rebelot/kanagawa.nvim",
+  "type": "dark",
+  "colors": {
+    "background": "#181616",
+    "foreground": "#c5c9c5",
+    "accent": "#c4746e",
+    "window": "#12120f",
+    "bar": "#0d0c0c",
+    "border": "#393836",
+    "link": "#8ba4b0",
+    "icons": "#8ba4b0",
+    "selection": "#2d3b4a",
+    "caret": "#c5c9c5",
+    "lineNumber": "#625e5a",
+    "indentGuide": "#282727"
+  },
+  "syntax": {
+    "comment": "#737c73",
+    "docComment": "#737c73",
+    "docTag": "#8992a7",
+    "string": "#8a9a7b",
+    "escape": "#949fb5",
+    "regex": "#b98d7b",
+    "number": "#a292a3",
+    "constant": "#b6927b",
+    "keyword": "#8992a7",
+    "type": "#8ea4a2",
+    "function": "#8ba4b0",
+    "builtin": "#8ba4b0",
+    "variable": "#c5c9c5",
+    "property": "#c4b28a",
+    "operator": "#c4b28a",
+    "preprocessor": "#c4746e",
+    "tag": "#c4b28a",
+    "attribute": "#8992a7",
+    "heading": {
+      "color": "#8ba4b0",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#949fb5",
+      "style": "underline"
+    },
+    "label": "#b6927b",
+    "error": "#e46876",
+    "added": "#8a9a7b",
+    "removed": "#c4746e",
+    "changed": "#dca561"
+  }
+}

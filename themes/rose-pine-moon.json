@@ -1,0 +1,66 @@
+{
+  "name": "Rosé Pine Moon",
+  "author": "Rosé Pine",
+  "license": "MIT",
+  "source": "https://rosepinetheme.com",
+  "type": "dark",
+  "colors": {
+    "background": "#232136",
+    "foreground": "#e0def4",
+    "accent": "#c4a7e7",
+    "window": "#2a273f",
+    "bar": "#1c1a2b",
+    "border": "#44415a",
+    "icons": "#ebbcba",
+    "selection": "#393552",
+    "currentLine": "#2a283e",
+    "caret": "#e0def4",
+    "lineNumber": "#6e6a86",
+    "indentGuide": "#56526e"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#7d789a",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#7d789a",
+      "style": "italic"
+    },
+    "docTag": "#3e8fb0",
+    "string": "#f6c177",
+    "escape": "#3e8fb0",
+    "regex": "#f6c177",
+    "number": "#ea9a97",
+    "constant": "#ea9a97",
+    "keyword": "#3e8fb0",
+    "type": "#9ccfd8",
+    "function": "#ea9a97",
+    "builtin": {
+      "color": "#eb6f92",
+      "style": "italic"
+    },
+    "variable": "#e0def4",
+    "property": "#9ccfd8",
+    "operator": "#3e8fb0",
+    "preprocessor": "#c4a7e7",
+    "tag": "#9ccfd8",
+    "attribute": {
+      "color": "#c4a7e7",
+      "style": "italic"
+    },
+    "heading": {
+      "color": "#c4a7e7",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#c4a7e7",
+      "style": "underline"
+    },
+    "label": "#ebbcba",
+    "error": "#eb6f92",
+    "added": "#9ccfd8",
+    "removed": "#908caa",
+    "changed": "#ea9a97"
+  }
+}

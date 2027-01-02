@@ -1,0 +1,61 @@
+{
+  "name": "One Light",
+  "author": "Mahmoud Ali",
+  "license": "MIT",
+  "source": "https://github.com/akamud/vscode-theme-onelight",
+  "type": "light",
+  "colors": {
+    "background": "#fafafa",
+    "foreground": "#383a42",
+    "accent": "#4078f2",
+    "window": "#eeeeef",
+    "bar": "#e2e2e4",
+    "border": "#cfd0d4",
+    "mutedText": "#424243",
+    "icons": "#4078f2",
+    "selection": "#d3dcf5",
+    "currentLine": "#f0f1f4",
+    "caret": "#526fff",
+    "lineNumber": "#9d9d9f",
+    "indentGuide": "#d3d4d5"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#90919a",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#90919a",
+      "style": "italic"
+    },
+    "docTag": "#a626a4",
+    "string": "#50a14f",
+    "escape": "#0184bc",
+    "regex": "#0184bc",
+    "number": "#986801",
+    "constant": "#986801",
+    "keyword": "#a626a4",
+    "type": "#c18401",
+    "function": "#4078f2",
+    "builtin": "#0184bc",
+    "variable": "#e45649",
+    "property": "#e45649",
+    "operator": "#383a42",
+    "preprocessor": "#a626a4",
+    "tag": "#e45649",
+    "attribute": "#986801",
+    "heading": {
+      "color": "#e45649",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#4078f2",
+      "style": "underline"
+    },
+    "label": "#986801",
+    "error": "#e45649",
+    "added": "#50a14f",
+    "removed": "#e45649",
+    "changed": "#a626a4"
+  }
+}

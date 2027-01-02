@@ -1,0 +1,60 @@
+{
+  "name": "Modern Dark",
+  "author": "0langa",
+  "license": "GPL-3.0",
+  "source": "https://github.com/0langa/npp-themes",
+  "type": "dark",
+  "colors": {
+    "background": "#1c1e23",
+    "foreground": "#dfe2e8",
+    "accent": "#7bd88f",
+    "window": "#17191d",
+    "bar": "#121417",
+    "border": "#30343c",
+    "link": "#6cb6ff",
+    "icons": "#7bd88f",
+    "selection": "#2c4a3c",
+    "currentLine": "#24272e",
+    "lineNumber": "#666c79",
+    "indentGuide": "#2d313a"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#7a8190",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#7a8190",
+      "style": "italic"
+    },
+    "docTag": "#a9b4c8",
+    "string": "#a8db8f",
+    "escape": "#f0b67f",
+    "regex": "#f0b67f",
+    "number": "#f0a875",
+    "constant": "#f0a875",
+    "keyword": "#6cb6ff",
+    "type": "#5fd3c6",
+    "function": "#e3c67b",
+    "builtin": "#c5a5f5",
+    "variable": "#dfe2e8",
+    "property": "#8ec7ff",
+    "operator": "#a9b4c8",
+    "preprocessor": "#c5a5f5",
+    "tag": "#6cb6ff",
+    "attribute": "#e3c67b",
+    "heading": {
+      "color": "#7bd88f",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#6cb6ff",
+      "style": "underline"
+    },
+    "label": "#e3c67b",
+    "error": "#ff7b7b",
+    "added": "#7bd88f",
+    "removed": "#ff7b7b",
+    "changed": "#f0a875"
+  }
+}

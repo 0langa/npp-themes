@@ -1,0 +1,58 @@
+{
+  "name": "Cobalt2",
+  "author": "Wes Bos",
+  "license": "MIT",
+  "source": "https://github.com/wesbos/cobalt2-vscode",
+  "type": "dark",
+  "colors": {
+    "background": "#193549",
+    "foreground": "#ffffff",
+    "accent": "#ffc600",
+    "window": "#15232d",
+    "bar": "#0f1b24",
+    "border": "#274b63",
+    "windowText": "#e1efff",
+    "icons": "#ffc600",
+    "selection": "#0050a4",
+    "currentLine": "#1f4662",
+    "caret": "#ffc600",
+    "lineNumber": "#6f93a8",
+    "indentGuide": "#3b5364"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#3f9fff",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#3f9fff",
+      "style": "italic"
+    },
+    "docTag": "#ff9d00",
+    "string": "#a5ff90",
+    "escape": "#ff628c",
+    "regex": "#a5ff90",
+    "number": "#ff628c",
+    "constant": "#ff628c",
+    "keyword": "#ff9d00",
+    "type": "#ffc600",
+    "function": "#ffc600",
+    "builtin": "#ff9d00",
+    "variable": "#e1efff",
+    "property": "#80ffbb",
+    "operator": "#ff9d00",
+    "preprocessor": "#9effff",
+    "tag": "#9effff",
+    "attribute": "#ffc600",
+    "heading": {
+      "color": "#ffc600",
+      "style": "bold"
+    },
+    "link": "#a5ff90",
+    "label": "#ff9d00",
+    "error": "#ff628c",
+    "added": "#3ad900",
+    "removed": "#ff628c",
+    "changed": "#ffc600"
+  }
+}

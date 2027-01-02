@@ -1,0 +1,23 @@
+# With high contrast in Windows, the plugin leaves the window alone, and returns afterwards.
+place 40 40 1300 820
+wait 800
+run Themes and layout
+wait 1500
+press Nord
+wait 800
+press Window
+wait 300
+press Merged with the menu
+wait 600
+close themes
+wait 300
+state
+contrast on
+wait 2500
+state
+picture main 17-high-contrast.png
+contrast off
+wait 2500
+state
+picture main 18-normal-contrast.png
+exit

@@ -1,0 +1,67 @@
+{
+  "name": "Light Owl",
+  "author": "Sarah Drasner",
+  "license": "MIT",
+  "source": "https://github.com/sdras/night-owl-vscode-theme",
+  "type": "light",
+  "colors": {
+    "background": "#fbfbfb",
+    "foreground": "#403f53",
+    "accent": "#2aa298",
+    "window": "#f0f0f0",
+    "bar": "#e4e5e8",
+    "border": "#cfd2d8",
+    "icons": "#4876d6",
+    "selection": "#d7e3f4",
+    "currentLine": "#f3f4f6",
+    "caret": "#403f53",
+    "lineNumber": "#90a7b2",
+    "indentGuide": "#d9d9d9"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#8a91a5",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#8a91a5",
+      "style": "italic"
+    },
+    "docTag": "#994cc3",
+    "string": "#c0504e",
+    "escape": "#aa0982",
+    "regex": "#4c97d3",
+    "number": "#aa0982",
+    "constant": "#4876d6",
+    "keyword": {
+      "color": "#994cc3",
+      "style": "italic"
+    },
+    "type": "#8a5a00",
+    "function": "#4876d6",
+    "builtin": "#4876d6",
+    "variable": "#403f53",
+    "property": "#0c969b",
+    "operator": "#0c969b",
+    "preprocessor": {
+      "color": "#994cc3",
+      "style": "italic"
+    },
+    "tag": "#994cc3",
+    "attribute": {
+      "color": "#4876d6",
+      "style": "italic"
+    },
+    "heading": {
+      "color": "#4876d6",
+      "style": "bold"
+    },
+    "link": "#df6a7f",
+    "label": "#4876d6",
+    "error": "#de3d3b",
+    "changed": {
+      "color": "#7590ca",
+      "style": "italic"
+    }
+  }
+}

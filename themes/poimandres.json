@@ -1,0 +1,63 @@
+{
+  "name": "Poimandres",
+  "author": "Paul Henschel",
+  "license": "MIT",
+  "source": "https://github.com/drcmda/poimandres-theme",
+  "type": "dark",
+  "colors": {
+    "background": "#1b1e28",
+    "foreground": "#a6accd",
+    "accent": "#5de4c7",
+    "window": "#171922",
+    "bar": "#12141b",
+    "border": "#303340",
+    "icons": "#89ddff",
+    "selection": "#303340",
+    "currentLine": "#232632",
+    "caret": "#a6accd",
+    "lineNumber": "#5b6078",
+    "indentGuide": "#303340"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#767c9d",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#767c9d",
+      "style": "italic"
+    },
+    "docTag": "#91b4d5",
+    "string": "#a4f4dd",
+    "escape": "#5fb3a1",
+    "regex": "#5fb3a1",
+    "number": "#5de4c7",
+    "constant": "#fffac2",
+    "keyword": "#5de4c7",
+    "type": "#add7ff",
+    "function": "#add7ff",
+    "builtin": "#89ddff",
+    "variable": "#e4f0fb",
+    "property": "#add7ff",
+    "operator": "#91b4d5",
+    "preprocessor": "#a6accd",
+    "tag": "#5de4c7",
+    "attribute": {
+      "color": "#91b4d5",
+      "style": "italic"
+    },
+    "heading": {
+      "color": "#add7ff",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#7390aa",
+      "style": "underline"
+    },
+    "label": "#fffac2",
+    "error": "#d0679d",
+    "added": "#5de4c7",
+    "removed": "#d0679d",
+    "changed": "#fffac2"
+  }
+}

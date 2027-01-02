@@ -1,0 +1,23 @@
+# Someone who has changed Notepad++'s styles still gets the look of a fresh installation, and their own styles back.
+place 40 40 1300 820
+wait 800
+state
+look
+run Themes and layout
+wait 1500
+press Notepad++’s own look
+wait 1500
+state
+press Nord
+wait 1000
+press Backup and about
+wait 300
+press Use it
+wait 1500
+state
+picture main 16-own-look-again.png
+press Bring back
+wait 1500
+state
+look
+exit

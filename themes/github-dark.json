@@ -1,0 +1,57 @@
+{
+  "name": "GitHub Dark",
+  "author": "GitHub",
+  "license": "MIT",
+  "source": "https://github.com/primer/github-vscode-theme",
+  "type": "dark",
+  "colors": {
+    "background": "#0d1117",
+    "foreground": "#e6edf3",
+    "accent": "#2f81f7",
+    "window": "#161b22",
+    "bar": "#090c10",
+    "hover": "#262c36",
+    "border": "#30363d",
+    "mutedText": "#8b949e",
+    "link": "#2f81f7",
+    "icons": "#7d8590",
+    "selection": "#1f3f66",
+    "currentLine": "#161b22",
+    "caret": "#2f81f7",
+    "lineNumber": "#6e7681",
+    "indentGuide": "#21262d"
+  },
+  "syntax": {
+    "comment": "#8b949e",
+    "docComment": "#8b949e",
+    "docTag": "#ff7b72",
+    "string": "#a5d6ff",
+    "escape": "#79c0ff",
+    "regex": "#7ee787",
+    "number": "#79c0ff",
+    "constant": "#79c0ff",
+    "keyword": "#ff7b72",
+    "type": "#ffa657",
+    "function": "#d2a8ff",
+    "builtin": "#79c0ff",
+    "variable": "#e6edf3",
+    "property": "#7ee787",
+    "operator": "#ff7b72",
+    "preprocessor": "#ff7b72",
+    "tag": "#7ee787",
+    "attribute": "#79c0ff",
+    "heading": {
+      "color": "#58a6ff",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#a5d6ff",
+      "style": "underline"
+    },
+    "label": "#ffa657",
+    "error": "#ffa198",
+    "added": "#7ee787",
+    "removed": "#ffa198",
+    "changed": "#ffa657"
+  }
+}

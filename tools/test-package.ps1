@@ -1,77 +1,46 @@
+<#
+.SYNOPSIS
+Checks the archive from package.ps1: its files, the DLL's architecture and version, and the functions Notepad++ needs.
+#>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)]
-    [ValidateSet('x64', 'x86', 'arm64')]
-    [string]$Architecture,
-    [string]$Version = '0.1.0'
+    [ValidateSet('x64', 'x86', 'arm64')] [string]$Architecture = 'x64'
 )
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$archive = Join-Path $repoRoot "artifacts\NppThemes-$Version-$Architecture.zip"
-if (-not (Test-Path -LiteralPath $archive)) {
-    throw "Package archive not found: $archive"
+$repository = Split-Path -Parent $PSScriptRoot
+$archive = @(Get-ChildItem -Path (Join-Path $repository "artifacts\NppThemes-*-$Architecture.zip"))
+if ($archive.Count -ne 1) {
+    throw "Expected one archive for $Architecture in artifacts, found $($archive.Count)"
 }
-
-$testRoot = Join-Path $repoRoot "out\package-test\$Architecture"
-$resolvedRepo = [System.IO.Path]::GetFullPath($repoRoot).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
-$resolvedTestRoot = [System.IO.Path]::GetFullPath($testRoot)
-if (-not $resolvedTestRoot.StartsWith($resolvedRepo + [System.IO.Path]::DirectorySeparatorChar,
-        [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "Refusing to use package test directory outside repository: $resolvedTestRoot"
-}
-if (Test-Path -LiteralPath $testRoot) {
-    Remove-Item -LiteralPath $testRoot -Recurse -Force
-}
-New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
-
+$folder = Join-Path ([System.IO.Path]::GetTempPath()) "nppthemes-package-$([guid]::NewGuid())"
 try {
-    Expand-Archive -LiteralPath $archive -DestinationPath $testRoot
-    $files = @(Get-ChildItem -LiteralPath $testRoot -File | Select-Object -ExpandProperty Name | Sort-Object)
-    $expected = @('LICENSE', 'NppThemes.dll', 'README.md')
+    Expand-Archive -LiteralPath $archive[0].FullName -DestinationPath $folder
+    $files = @(Get-ChildItem -LiteralPath $folder -Recurse -Name | Sort-Object)
+    $expected = @('LICENSE', 'NppThemes.dll', 'README.md', 'THIRD_PARTY_NOTICES.md')
     if (Compare-Object $files $expected) {
-        throw "Archive root differs from required files: $($files -join ', ')"
-    }
-    if (Get-ChildItem -LiteralPath $testRoot -Directory) {
-        throw 'Archive must not contain nested directories'
+        throw "The archive holds $($files -join ', ')"
     }
 
-    $dll = Join-Path $testRoot 'NppThemes.dll'
-    $stream = [System.IO.File]::OpenRead($dll)
-    try {
-        $reader = [System.IO.BinaryReader]::new($stream)
-        if ($reader.ReadUInt16() -ne 0x5A4D) {
-            throw 'DLL has invalid DOS signature'
+    $dll = Join-Path $folder 'NppThemes.dll'
+    $bytes = [System.IO.File]::ReadAllBytes($dll)
+    $header = [System.BitConverter]::ToInt32($bytes, 0x3C)
+    $machine = [System.BitConverter]::ToUInt16($bytes, $header + 4)
+    $wanted = @{ x86 = 0x014C; x64 = 0x8664; arm64 = 0xAA64 }[$Architecture]
+    if ($machine -ne $wanted) {
+        throw ('The DLL is for machine 0x{0:X4}, not for {1}' -f $machine, $Architecture)
+    }
+    $version = (Get-Item -LiteralPath $dll).VersionInfo.FileVersion -replace '\.0$', ''
+    if ($archive[0].Name -ne "NppThemes-$version-$Architecture.zip") {
+        throw "The DLL has version $version, the archive is called $($archive[0].Name)"
+    }
+    $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+    foreach ($function in 'setInfo', 'getName', 'getFuncsArray', 'beNotified', 'messageProc', 'isUnicode') {
+        if (-not $text.Contains("$function`0")) {
+            throw "The DLL does not export $function"
         }
-        $stream.Position = 0x3C
-        $peOffset = $reader.ReadUInt32()
-        $stream.Position = $peOffset
-        if ($reader.ReadUInt32() -ne 0x00004550) {
-            throw 'DLL has invalid PE signature'
-        }
-        $machine = $reader.ReadUInt16()
-    } finally {
-        $stream.Dispose()
     }
-
-    $machines = @{ x86 = 0x014C; x64 = 0x8664; arm64 = 0xAA64 }
-    if ($machine -ne $machines[$Architecture]) {
-        throw ('DLL machine 0x{0:X4} does not match {1}' -f $machine, $Architecture)
-    }
-    $fileVersion = (Get-Item -LiteralPath $dll).VersionInfo.FileVersion
-    if (-not $fileVersion.StartsWith($Version, [System.StringComparison]::Ordinal)) {
-        throw "DLL version '$fileVersion' does not start with package version '$Version'"
-    }
-    $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
-    [pscustomobject]@{
-        Archive = $archive
-        Architecture = $Architecture
-        Version = $Version
-        SHA256 = $hash
-        Result = 'Pass'
-    }
+    Write-Host "$($archive[0].Name) is fine"
 } finally {
-    if (Test-Path -LiteralPath $testRoot) {
-        Remove-Item -LiteralPath $testRoot -Recurse -Force
-    }
+    Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
 }

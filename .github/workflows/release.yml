@@ -14,20 +14,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: x64
-            run_tests: true
-          - arch: x86
-            run_tests: true
-          - arch: arm64
-            run_tests: false
+        arch: [x64, x86, arm64]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Resolve version
-        shell: pwsh
-        run: "'VERSION=' + $env:GITHUB_REF_NAME.TrimStart('v') | Out-File -FilePath $env:GITHUB_ENV -Append"
 
       - name: Configure
         run: cmake --preset ${{ matrix.arch }}
@@ -36,22 +26,24 @@ jobs:
         run: cmake --build --preset ${{ matrix.arch }}-release --parallel
 
       - name: Test
-        if: matrix.run_tests
+        if: matrix.arch != 'arm64' # CI has tested it on an ARM machine
         run: ctest --test-dir out/build/${{ matrix.arch }} -C Release --output-on-failure
 
       - name: Package
         shell: pwsh
-        run: .\tools\package.ps1 -Architecture ${{ matrix.arch }} -Version $env:VERSION
-
-      - name: Verify package
-        shell: pwsh
-        run: .\tools\test-package.ps1 -Architecture ${{ matrix.arch }} -Version $env:VERSION
+        run: |
+          ./tools/package.ps1 -Architecture ${{ matrix.arch }}
+          ./tools/test-package.ps1 -Architecture ${{ matrix.arch }}
+          $expected = "NppThemes-$($env:GITHUB_REF_NAME.TrimStart('v'))-${{ matrix.arch }}.zip"
+          if (-not (Test-Path "artifacts/$expected")) {
+            throw "The tag does not match the version in CMakeLists.txt: $expected is missing"
+          }
 
       - name: Upload release package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.arch }}
-          path: artifacts/NppThemes-${{ env.VERSION }}-${{ matrix.arch }}.zip
+          path: artifacts/*.zip
           if-no-files-found: error
 
   publish:
@@ -85,4 +77,4 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == v0.* ]]; then
             release_flags+=(--prerelease)
           fi
-          gh release create "$GITHUB_REF_NAME" release-assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "NppThemes $GITHUB_REF_NAME" "${release_flags[@]}"
+          gh release create "$GITHUB_REF_NAME" release-assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Dark Mode & Custom Themes $GITHUB_REF_NAME" "${release_flags[@]}"

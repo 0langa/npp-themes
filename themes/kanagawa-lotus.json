@@ -1,0 +1,61 @@
+{
+  "name": "Kanagawa Lotus",
+  "author": "Tommaso Laurenzi",
+  "license": "MIT",
+  "source": "https://github.com/rebelot/kanagawa.nvim",
+  "type": "light",
+  "colors": {
+    "background": "#f2ecbc",
+    "foreground": "#545464",
+    "accent": "#624c83",
+    "window": "#eae2ad",
+    "bar": "#ddd498",
+    "border": "#cbc28d",
+    "link": "#4d699b",
+    "icons": "#4d699b",
+    "selection": "#c9cbd1",
+    "currentLine": "#ebe3ae",
+    "caret": "#545464",
+    "lineNumber": "#8a7f6f",
+    "indentGuide": "#e7dba0"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#7a776d",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#7a776d",
+      "style": "italic"
+    },
+    "docTag": "#624c83",
+    "string": "#5f7a44",
+    "escape": "#5d8ab5",
+    "regex": "#836f4a",
+    "number": "#b35b79",
+    "constant": "#a35a00",
+    "keyword": "#624c83",
+    "type": "#597b75",
+    "function": "#4d699b",
+    "builtin": "#4d699b",
+    "variable": "#545464",
+    "property": "#77713f",
+    "operator": "#77713f",
+    "preprocessor": "#c84053",
+    "tag": "#77713f",
+    "attribute": "#624c83",
+    "heading": {
+      "color": "#4d699b",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#5d8ab5",
+      "style": "underline"
+    },
+    "label": "#cc6d00",
+    "error": "#c84053",
+    "added": "#5f7a44",
+    "removed": "#c84053",
+    "changed": "#b37900"
+  }
+}

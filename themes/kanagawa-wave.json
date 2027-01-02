@@ -1,0 +1,61 @@
+{
+  "name": "Kanagawa Wave",
+  "author": "Tommaso Laurenzi",
+  "license": "MIT",
+  "source": "https://github.com/rebelot/kanagawa.nvim",
+  "type": "dark",
+  "colors": {
+    "background": "#1f1f28",
+    "foreground": "#dcd7ba",
+    "accent": "#7e9cd8",
+    "window": "#1a1a22",
+    "bar": "#16161d",
+    "border": "#363646",
+    "link": "#7fb4ca",
+    "icons": "#e6c384",
+    "selection": "#2d4f67",
+    "currentLine": "#2a2a37",
+    "caret": "#dcd7ba",
+    "lineNumber": "#54546d",
+    "indentGuide": "#2a2a37"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#7f7d73",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#7f7d73",
+      "style": "italic"
+    },
+    "docTag": "#957fb8",
+    "string": "#98bb6c",
+    "escape": "#7fb4ca",
+    "regex": "#c0a36e",
+    "number": "#d27e99",
+    "constant": "#ffa066",
+    "keyword": "#957fb8",
+    "type": "#7aa89f",
+    "function": "#7e9cd8",
+    "builtin": "#7e9cd8",
+    "variable": "#dcd7ba",
+    "property": "#e6c384",
+    "operator": "#e6c384",
+    "preprocessor": "#e46876",
+    "tag": "#e6c384",
+    "attribute": "#957fb8",
+    "heading": {
+      "color": "#7e9cd8",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#7fb4ca",
+      "style": "underline"
+    },
+    "label": "#ffa066",
+    "error": "#ff5d62",
+    "added": "#98bb6c",
+    "removed": "#e46876",
+    "changed": "#dca561"
+  }
+}

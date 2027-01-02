@@ -1,0 +1,66 @@
+{
+  "name": "Rosé Pine Dawn",
+  "author": "Rosé Pine",
+  "license": "MIT",
+  "source": "https://rosepinetheme.com",
+  "type": "light",
+  "colors": {
+    "background": "#faf4ed",
+    "foreground": "#575279",
+    "accent": "#907aa9",
+    "window": "#f2e9e1",
+    "bar": "#e9ddd3",
+    "border": "#dfdad9",
+    "icons": "#d7827e",
+    "selection": "#dcd5e3",
+    "currentLine": "#f4ede8",
+    "caret": "#575279",
+    "lineNumber": "#a8a2b3",
+    "indentGuide": "#e2dad5"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#8f89a1",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#8f89a1",
+      "style": "italic"
+    },
+    "docTag": "#286983",
+    "string": "#c37c00",
+    "escape": "#286983",
+    "regex": "#c37c00",
+    "number": "#ca7672",
+    "constant": "#ca7672",
+    "keyword": "#286983",
+    "type": "#56949f",
+    "function": "#ca7672",
+    "builtin": {
+      "color": "#b4637a",
+      "style": "italic"
+    },
+    "variable": "#575279",
+    "property": "#56949f",
+    "operator": "#286983",
+    "preprocessor": "#907aa9",
+    "tag": "#56949f",
+    "attribute": {
+      "color": "#907aa9",
+      "style": "italic"
+    },
+    "heading": {
+      "color": "#907aa9",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#907aa9",
+      "style": "underline"
+    },
+    "label": "#ca7672",
+    "error": "#b4637a",
+    "added": "#56949f",
+    "removed": "#797593",
+    "changed": "#ca7672"
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "name": "Catppuccin Latte",
+  "author": "Catppuccin",
+  "license": "MIT",
+  "source": "https://github.com/catppuccin/catppuccin",
+  "type": "light",
+  "colors": {
+    "background": "#eff1f5",
+    "foreground": "#4c4f69",
+    "accent": "#8839ef",
+    "window": "#e6e9ef",
+    "bar": "#dce0e8",
+    "hover": "#ccd0da",
+    "border": "#bcc0cc",
+    "mutedText": "#6c6f85",
+    "disabledText": "#9ca0b0",
+    "link": "#1e66f5",
+    "icons": "#8839ef",
+    "caret": "#8839ef",
+    "lineNumber": "#8c8fa1",
+    "foldLines": "#9ca0b0",
+    "indentGuide": "#ccd0da",
+    "whitespace": "#acb0be"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#7c7f93",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#7c7f93",
+      "style": "italic"
+    },
+    "docTag": {
+      "color": "#8839ef",
+      "style": "italic"
+    },
+    "string": "#3d9d27",
+    "escape": "#d260b4",
+    "regex": "#d260b4",
+    "number": "#ec5a00",
+    "constant": "#ec5a00",
+    "keyword": "#8839ef",
+    "type": "#c17700",
+    "function": "#1e66f5",
+    "builtin": "#d20f39",
+    "variable": "#4c4f69",
+    "property": "#1e66f5",
+    "operator": "#179299",
+    "preprocessor": "#d260b4",
+    "tag": "#1e66f5",
+    "attribute": "#c17700",
+    "heading": {
+      "color": "#d20f39",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#1e66f5",
+      "style": "underline"
+    },
+    "label": "#0896ac",
+    "error": "#d20f39",
+    "added": "#3d9d27",
+    "removed": "#d20f39",
+    "changed": "#ec5a00"
+  }
+}

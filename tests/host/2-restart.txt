@@ -1,0 +1,62 @@
+# The look has to be back at once, all options have to work, and there are ways back.
+place 40 40 1300 820
+wait 800
+state
+picture main 10-restarted.png
+keymenu n
+wait 500
+texts
+endmenu
+wait 300
+textmenu
+wait 500
+texts
+endmenu
+wait 300
+run Themes and layout
+wait 2500
+options
+press Toolbar and tabs
+wait 300
+press Small tabs
+wait 300
+press Accent line on the active tab
+wait 300
+look
+# Notepad++'s own look is that of a fresh installation. The layout comes back with the next theme.
+press Themes
+wait 300
+press Notepad++’s own look
+wait 1500
+state
+look
+picture main 11-own-look.png
+picture themes 12-own-look-window.png
+# Windows draws the menus again, and has never drawn these before.
+close themes
+wait 300
+keymenu n
+wait 500
+texts
+picture menu 12-own-look-menu.png
+endmenu
+wait 300
+textmenu
+wait 500
+texts
+endmenu
+wait 300
+run Themes and layout
+wait 1500
+press Dracula
+wait 1000
+look
+press Backup and about
+wait 300
+picture themes 13-backup.png
+press Undo all
+wait 2000
+state
+look
+picture main 14-undone.png
+exit

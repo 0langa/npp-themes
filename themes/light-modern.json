@@ -1,0 +1,54 @@
+{
+  "name": "Light Modern",
+  "author": "Microsoft",
+  "license": "MIT",
+  "source": "https://github.com/microsoft/vscode",
+  "type": "light",
+  "colors": {
+    "background": "#ffffff",
+    "foreground": "#3b3b3b",
+    "accent": "#005fb8",
+    "window": "#f8f8f8",
+    "bar": "#ececec",
+    "border": "#d6d6d6",
+    "icons": "#005fb8",
+    "selection": "#add6ff",
+    "currentLine": "#f4f4f4",
+    "caret": "#1f1f1f",
+    "lineNumber": "#6e7681",
+    "indentGuide": "#d3d3d3"
+  },
+  "syntax": {
+    "comment": "#008000",
+    "docComment": "#008000",
+    "docTag": "#0000ff",
+    "string": "#a31515",
+    "escape": "#ee0000",
+    "regex": "#811f3f",
+    "number": "#098658",
+    "constant": "#0000ff",
+    "keyword": "#af00db",
+    "type": "#267f99",
+    "function": "#795e26",
+    "builtin": "#795e26",
+    "variable": "#001080",
+    "property": "#0451a5",
+    "operator": "#3b3b3b",
+    "preprocessor": "#0000ff",
+    "tag": "#800000",
+    "attribute": "#e50000",
+    "heading": {
+      "color": "#800000",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#005fb8",
+      "style": "underline"
+    },
+    "label": "#795e26",
+    "error": "#cd3131",
+    "added": "#098658",
+    "removed": "#a31515",
+    "changed": "#895503"
+  }
+}

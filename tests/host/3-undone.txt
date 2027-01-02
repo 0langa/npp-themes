@@ -1,0 +1,7 @@
+# Nothing of the plugin's look may be left after another start.
+place 40 40 1300 820
+wait 800
+state
+look
+picture main 15-undone.png
+exit

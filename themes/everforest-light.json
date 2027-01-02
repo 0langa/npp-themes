@@ -1,0 +1,57 @@
+{
+  "name": "Everforest Light",
+  "author": "Sainnhe Park",
+  "license": "MIT",
+  "source": "https://github.com/sainnhe/everforest",
+  "type": "light",
+  "colors": {
+    "background": "#fdf6e3",
+    "foreground": "#5c6a72",
+    "accent": "#8da101",
+    "window": "#f4f0d9",
+    "bar": "#e9e4cb",
+    "border": "#d3ceb6",
+    "icons": "#35a77c",
+    "selection": "#e4e1c2",
+    "currentLine": "#f6f0da",
+    "caret": "#5c6a72",
+    "lineNumber": "#a6b0a0",
+    "indentGuide": "#eeead7"
+  },
+  "syntax": {
+    "comment": {
+      "color": "#939f91",
+      "style": "italic"
+    },
+    "docComment": {
+      "color": "#939f91",
+      "style": "italic"
+    },
+    "docTag": "#f85552",
+    "string": "#b88300",
+    "escape": "#849700",
+    "regex": "#b88300",
+    "number": "#d863b4",
+    "constant": "#d863b4",
+    "keyword": "#f85552",
+    "type": "#3a94c5",
+    "function": "#849700",
+    "builtin": "#849700",
+    "variable": "#5c6a72",
+    "property": "#3a94c5",
+    "operator": "#df6a00",
+    "preprocessor": "#289e73",
+    "tag": "#df6a00",
+    "attribute": "#b88300",
+    "heading": {
+      "color": "#f85552",
+      "style": "bold"
+    },
+    "link": "#b88300",
+    "label": "#289e73",
+    "error": "#f85552",
+    "added": "#849700",
+    "removed": "#f85552",
+    "changed": "#b88300"
+  }
+}

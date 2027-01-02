@@ -1,0 +1,64 @@
+{
+  "name": "High Contrast Dark",
+  "author": "0langa",
+  "license": "GPL-3.0",
+  "source": "https://github.com/0langa/npp-themes",
+  "type": "dark",
+  "colors": {
+    "background": "#000000",
+    "foreground": "#ffffff",
+    "accent": "#ffd400",
+    "window": "#000000",
+    "bar": "#000000",
+    "hover": "#2b2b2b",
+    "border": "#8a8a8a",
+    "borderDisabled": "#5a5a5a",
+    "mutedText": "#e0e0e0",
+    "disabledText": "#9a9a9a",
+    "link": "#5ad1ff",
+    "windowBorder": "#ffd400",
+    "icons": "#ffffff",
+    "selection": "#004f9e",
+    "currentLine": "#1c1c1c",
+    "caret": "#ffd400",
+    "lineNumber": "#c8c8c8",
+    "indentGuide": "#5a5a5a",
+    "whitespace": "#7a7a7a"
+  },
+  "syntax": {
+    "comment": "#9fe89f",
+    "docComment": "#9fe89f",
+    "docTag": "#c6f5c6",
+    "string": "#ffc48a",
+    "escape": "#ffe08a",
+    "regex": "#ffe08a",
+    "number": "#d9ff9f",
+    "constant": "#d9ff9f",
+    "keyword": {
+      "color": "#6fd3ff",
+      "style": "bold"
+    },
+    "type": "#7fffe0",
+    "function": "#fff3a0",
+    "builtin": "#ffb3f2",
+    "variable": "#ffffff",
+    "property": "#b8e6ff",
+    "operator": "#ffffff",
+    "preprocessor": "#ffb3f2",
+    "tag": "#6fd3ff",
+    "attribute": "#fff3a0",
+    "heading": {
+      "color": "#ffd400",
+      "style": "bold"
+    },
+    "link": {
+      "color": "#5ad1ff",
+      "style": "underline"
+    },
+    "label": "#ffe08a",
+    "error": "#ff8f8f",
+    "added": "#9fe89f",
+    "removed": "#ff8f8f",
+    "changed": "#ffe08a"
+  }
+}
